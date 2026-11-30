@@ -349,6 +349,9 @@ Installations that previously selected `edge` now use local eSpeak NG.
 Swedish (`sv`) speech can use `audio_piper_model_sv`; the official
 `sv_SE-nst-medium` voice model card identifies Swedish and lists its dataset as
 CC0: https://huggingface.co/rhasspy/piper-voices/tree/main/sv/sv_SE/nst/medium.
+Polish (`pl`) speech can use `audio_piper_model_pl`; install the ONNX
+model and its adjacent `.onnx.json` from the
+[Polish Piper voice](https://huggingface.co/rhasspy/piper-voices/tree/3ec800dafed75d43bbca3a82f2e67acddbcaf9ac/pl/pl_PL/darkman/medium).
 
 Set `audio_output_device` to the intended PulseAudio/PipeWire sink, then use:
 
@@ -364,8 +367,8 @@ remixes/SID playback and video-zap audio. It does not stop unrelated desktop
 audio, microphone capture, or the visual video effect. A queued reply does not
 confirm that all playback has already stopped.
 `$audio.language de` selects German microphone transcription; `en`, `ko`, `vi`,
-`ja`, `sq`, `ru`, `ar`, and `sv` select English, Korean, Vietnamese, Japanese,
-Albanian, Russian, Arabic, and Swedish. The local Whisper
+`ja`, `sq`, `ru`, `ar`, `sv`, `fr`, and `pl` select English, Korean,
+Vietnamese, Japanese, Albanian, Russian, Arabic, Swedish, French, and Polish. The local Whisper
 `base` model is multilingual; recognition quality depends on the language and
 audio. This microphone setting is module-wide and defaults to English.
 

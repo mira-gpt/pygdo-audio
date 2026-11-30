@@ -14,18 +14,19 @@ class LanguageTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_command_saves_language(self):
         method = language()
-        method.param_val = MagicMock(return_value='de')
+        self.assertTrue(method.gdo_parameters()[0].validate('pl'))
+        method.param_val = MagicMock(return_value='pl')
         method.reply = MagicMock()
         module = MagicMock()
         module.save_config_val = AsyncMock()
         with patch('gdo.audio.method.language.module_audio.instance', return_value=module):
             await method.gdo_execute()
-        module.save_config_val.assert_awaited_once_with('audio_microphone_language', 'de')
+        module.save_config_val.assert_awaited_once_with('audio_microphone_language', 'pl')
         self.assertEqual('owner', method.gdo_user_permission())
 
     def test_voice_languages(self):
         self.assertEqual('de+f3', VOICES['de'])
-        for code in ('ko', 'vi', 'ja', 'sq', 'ru', 'ar', 'sv', 'fr'):
+        for code in ('ko', 'vi', 'ja', 'sq', 'ru', 'ar', 'sv', 'fr', 'pl'):
             self.assertEqual(code, VOICES[code])
 
 

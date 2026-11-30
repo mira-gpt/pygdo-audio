@@ -44,6 +44,7 @@ class module_audio(GDO_Module):
             GDT_String('audio_piper_model_ar').maxlen(512).tooltip('tt_audio_piper_model_ar'),
             GDT_String('audio_piper_model_sv').maxlen(512).tooltip('tt_audio_piper_model_sv'),
             GDT_String('audio_piper_model_fr').maxlen(512).tooltip('tt_audio_piper_model_fr'),
+            GDT_String('audio_piper_model_pl').maxlen(512).tooltip('tt_audio_piper_model_pl'),
             GDT_User('audio_operator').tooltip('tt_audio_operator'),
             GDT_Bool('audio_microphone').not_null().initial('0').tooltip('tt_audio_microphone'),
             GDT_Enum('audio_stt_backend').choices({'auto': 'Qwen3-ASR (Whisper fallback)', 'qwen': 'Qwen3-ASR',
