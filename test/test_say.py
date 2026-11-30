@@ -25,6 +25,17 @@ class SayTest(unittest.IsolatedAsyncioTestCase):
             await method.prepare()
         voice.communicate.assert_awaited_once_with(b'Love you kisses ')
 
+    async def test_khedr_pronunciation_changes_only_synthesized_text(self):
+        text = 'Hallo, Khedr! khedr und Khedron'
+        method = ipc_say().input('text', text).input('lang', 'de')
+        module = MagicMock()
+        module.get_config_val.side_effect = {'audio_tts_backend': 'edge', 'audio_edge_voice': None}.get
+        with patch('gdo.audio.method.ipc_say.module_audio.instance', return_value=module), \
+                patch('gdo.audio.method.ipc_say.edge_speech_to_wav', new_callable=AsyncMock) as synth:
+            await method.prepare()
+        synth.assert_awaited_once_with('Hallo, Keddre! Keddre und Khedron', 'de-DE-KatjaNeural')
+        self.assertEqual(text, method.param_val('text'))
+
     async def test_speech_requests_play_in_order(self):
         first_started = asyncio.Event()
         release_first = asyncio.Event()
