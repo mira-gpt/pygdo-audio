@@ -3,8 +3,12 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from gdo.audio.PlaybackTasks import PlaybackTasks
+from gdo.audio.SpeechChunks import SpeechChunkBuffer
+from gdo.audio.method.ipc_quiet import ipc_quiet
 from gdo.audio.method.ipc_say import ipc_say
+from gdo.audio.method.ipc_say_chunk import ipc_say_chunk
 from gdo.audio.method.ipc_stop import ipc_stop
+from gdo.audio.method.quiet import quiet
 from gdo.audio.method.stop import stop
 from gdo.base.Application import Application
 from gdo.base.Render import Mode
@@ -90,3 +94,49 @@ class AudioStopTest(unittest.IsolatedAsyncioTestCase):
                 patch('gdo.audio.method.stop.IPC.send_to_dog') as send:
             self.assertEqual('queued', method.gdo_execute())
         send.assert_called_once_with('audio.ipc_stop', [])
+
+    def test_quiet_is_owner_only_and_defers_until_commit(self):
+        method = quiet()
+        method.reply = MagicMock(return_value='queued')
+        db = MagicMock()
+        db.is_in_transaction.return_value = True
+        self.assertEqual('owner', method.gdo_user_permission())
+        with patch.object(Application, 'db', return_value=db), \
+                patch.object(Application, 'defer_after_commit') as defer, \
+                patch('gdo.audio.method.quiet.IPC.send_to_dog') as send:
+            self.assertEqual('queued', method.gdo_execute())
+        defer.assert_called_once_with(send, 'audio.ipc_quiet', [])
+        send.assert_not_called()
+
+    async def test_quiet_cancels_active_and_waiting_speech_but_preserves_non_speech(self):
+        lock = asyncio.Lock()
+        started = asyncio.Event()
+        waiting = asyncio.Event()
+
+        async def speak(ready):
+            ready.set()
+            async with lock:
+                await asyncio.Event().wait()
+
+        active = PlaybackTasks.start(speak(started), speech=True)
+        await started.wait()
+        pending = PlaybackTasks.start(speak(waiting), speech=True)
+        await waiting.wait()
+        jingle = PlaybackTasks.start(asyncio.Event().wait())
+        buffer = SpeechChunkBuffer()
+        buffer.pending['partial'] = {}
+        events = MagicMock(publish=AsyncMock())
+        handler = ipc_quiet()
+        handler.empty = MagicMock()
+        try:
+            with patch.object(Application, 'IS_DOG', True), \
+                    patch.object(Application, 'EVENTS', events, create=True), \
+                    patch.object(ipc_say_chunk, 'buffer', buffer):
+                await handler.gdo_execute()
+            self.assertTrue(active.cancelled())
+            self.assertTrue(pending.cancelled())
+            self.assertFalse(jingle.done())
+            self.assertFalse(buffer.pending)
+            events.publish.assert_awaited_once_with('audio_speech_flush')
+        finally:
+            await PlaybackTasks.stop()

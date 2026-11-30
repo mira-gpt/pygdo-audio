@@ -226,6 +226,10 @@ One request accepts up to 4096 UTF-8 bytes. Long requests are transferred in
 bounded IPC pieces, reassembled, and spoken in order in shorter segments using
 the same selected language. A queued response does not confirm playback.
 
+The owner-only `$audio.quiet` stops current speech and clears
+queued speech, including live Thoughts and Read Along. It does not mute
+future speech, change the microphone, or stop music and jingles.
+
 Create one normal PyGDO audio connector server per independent input/output
 pair:
 

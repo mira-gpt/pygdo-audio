@@ -65,7 +65,7 @@ class ipc_say(Method):
 
     async def gdo_execute(self):
         if Application.IS_DOG:
-            PlaybackTasks.start(self.play())
+            PlaybackTasks.start(self.play(), speech=True)
         return self.empty()
 
     async def play(self):
