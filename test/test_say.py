@@ -29,24 +29,29 @@ class SayTest(unittest.IsolatedAsyncioTestCase):
         text = 'Hallo, Khedr! khedr und Khedron'
         method = ipc_say().input('text', text).input('lang', 'de')
         module = MagicMock()
-        module.get_config_val.side_effect = {'audio_tts_backend': 'edge', 'audio_edge_voice': None}.get
+        module.get_config_val.return_value = 'edge'  # A saved selection falls back to local speech.
+        voice = MagicMock(returncode=0, communicate=AsyncMock(return_value=(b'wav', b'')))
         with patch('gdo.audio.method.ipc_say.module_audio.instance', return_value=module), \
-                patch('gdo.audio.method.ipc_say.edge_speech_to_wav', new_callable=AsyncMock) as synth:
+                patch('gdo.audio.method.ipc_say.asyncio.create_subprocess_exec',
+                      new_callable=AsyncMock, return_value=voice) as synth:
             await method.prepare()
-        synth.assert_awaited_once_with('Hallo, Keddre! Keddre und Khedron', 'de-DE-KatjaNeural')
+        self.assertEqual('espeak-ng', synth.await_args.args[0])
+        voice.communicate.assert_awaited_once_with(b'Hallo, Keddre! Keddre und Khedron')
         self.assertEqual(text, method.param_val('text'))
 
     async def test_live_pronunciation_applies_only_to_german_speech(self):
         text = 'live, Live und Livestream'
         module = MagicMock()
-        module.get_config_val.side_effect = {'audio_tts_backend': 'edge', 'audio_edge_voice': None}.get
+        module.get_config_val.return_value = 'espeak'
         for language, expected in (('de', 'Leif, Leif und Livestream'), ('en', text)):
             with self.subTest(language=language):
                 method = ipc_say().input('text', text).input('lang', language)
+                voice = MagicMock(returncode=0, communicate=AsyncMock(return_value=(b'wav', b'')))
                 with (patch('gdo.audio.method.ipc_say.module_audio.instance', return_value=module),
-                      patch('gdo.audio.method.ipc_say.edge_speech_to_wav', new_callable=AsyncMock) as synth):
+                      patch('gdo.audio.method.ipc_say.asyncio.create_subprocess_exec',
+                            new_callable=AsyncMock, return_value=voice)):
                     await method.prepare()
-                self.assertEqual(expected, synth.await_args.args[0])
+                voice.communicate.assert_awaited_once_with(expected.encode())
                 self.assertEqual(text, method.param_val('text'))
 
     async def test_speech_requests_play_in_order(self):

@@ -17,16 +17,6 @@ from gdo.base.Logger import Logger
 from gdo.base.Method import Method
 from gdo.core.GDT_String import GDT_String
 
-EDGE_VOICES = {
-    'en': 'en-US-AriaNeural', 'de': 'de-DE-KatjaNeural',
-    'ko': 'ko-KR-SunHiNeural', 'vi': 'vi-VN-HoaiMyNeural',
-    'ja': 'ja-JP-NanamiNeural', 'sq': 'sq-AL-AnilaNeural',
-    'ru': 'ru-RU-SvetlanaNeural', 'ar': 'ar-EG-SalmaNeural',
-    'sv': 'sv-SE-SofieNeural',
-    'fr': 'fr-FR-DeniseNeural',
-}
-
-
 def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
     if not pcm or len(pcm) % 2:
         raise ValueError('Speech synthesis returned empty or invalid audio')
@@ -37,38 +27,6 @@ def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
         wav.setframerate(rate)
         wav.writeframes(pcm)
     return output.getvalue()
-
-
-async def edge_speech_to_wav(text: str, voice_name: str) -> bytes:
-    try:
-        import edge_tts
-        audio = bytearray()
-        async with asyncio.timeout(30):
-            async for chunk in edge_tts.Communicate(text, voice_name).stream():
-                if chunk['type'] == 'audio':
-                    audio.extend(chunk['data'])
-        if not audio:
-            raise ValueError('Edge TTS returned no audio')
-    except (ImportError, TimeoutError) as error:
-        raise RuntimeError('Edge TTS is unavailable or timed out') from error
-    except Exception as error:
-        raise RuntimeError('Edge TTS synthesis failed') from error
-    decoder = await asyncio.create_subprocess_exec(
-        'ffmpeg', '-v', 'error', '-i', 'pipe:0', '-f', 's16le', '-ac', '1',
-        '-ar', '24000', 'pipe:1', stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-    try:
-        pcm, _ = await decoder.communicate(bytes(audio))
-        if decoder.returncode:
-            raise RuntimeError('Edge TTS audio decoding failed')
-        return pcm_to_wav(pcm, 24000)
-    finally:
-        if decoder.returncode is None:
-            try:
-                decoder.terminate()
-                await decoder.wait()
-            except ProcessLookupError:
-                pass
 
 
 def piper_pcm_to_wav(pcm: bytes, model: str) -> bytes:
@@ -141,9 +99,6 @@ class ipc_say(Method):
         spoken = re.sub(r'\bKhedr\b', 'Keddre', spoken, flags=re.IGNORECASE)
         if language == 'de':
             spoken = re.sub(r'\blive\b', 'Leif', spoken, flags=re.IGNORECASE)
-        if backend == 'edge':
-            voice_name = module.get_config_val('audio_edge_voice') or EDGE_VOICES[language]
-            return await edge_speech_to_wav(spoken, voice_name)
         if backend == 'piper':
             binary = module.get_config_val('audio_piper_binary')
             model_key = f'audio_piper_model_{language}'
@@ -151,7 +106,7 @@ class ipc_say(Method):
             if not binary or not model:
                 raise ValueError(f'Piper executable or {language} model is not configured')
             command = [binary, '--model', model, '--output-raw']
-        elif backend == 'espeak':
+        elif backend in ('espeak', 'edge'):  # Retired backend in an existing configuration.
             command = ['espeak-ng', '-v', VOICES[language], '--stdout', '--stdin']
         else:
             raise ValueError('Unsupported speech backend')
