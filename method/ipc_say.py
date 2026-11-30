@@ -7,7 +7,7 @@ import wave
 from uuid import uuid4
 
 from gdo.audio.module_audio import module_audio
-from gdo.audio.language import VOICES
+from gdo.audio.language import COMMIT_PHRASES, VOICES
 from gdo.audio.live_speech_volume import SPEECH_ID_PROPERTY
 from gdo.audio.SpeechEnvelope import speech_envelope
 from gdo.audio.SpeechPlayback import SpeechPlayback
@@ -17,6 +17,8 @@ from gdo.base.Application import Application
 from gdo.base.Logger import Logger
 from gdo.base.Method import Method
 from gdo.core.GDT_String import GDT_String
+
+COMMIT_CODE = re.compile(r'(?<!`)\x60(?:[0-9a-f]{7,12}|[0-9a-f]{40}|[0-9a-f]{64})\x60(?!`)', re.I)
 
 def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
     if not pcm or len(pcm) % 2:
@@ -96,7 +98,8 @@ class ipc_say(Method):
         if language not in VOICES:
             raise ValueError('Unsupported speech language')
         backend = module.get_config_val('audio_tts_backend') or 'espeak'
-        spoken = re.sub(r'\s*:\*\s*', ' kisses ', self.param_val('text'))
+        spoken = COMMIT_CODE.sub(COMMIT_PHRASES.get(language, COMMIT_PHRASES['en']), self.param_val('text'))
+        spoken = re.sub(r'\s*:\*\s*', ' kisses ', spoken)
         spoken = re.sub(r'\bKhedr\b', 'Keddre', spoken, flags=re.IGNORECASE)
         if language == 'de':
             spoken = re.sub(r'\blive\b', 'Leif', spoken, flags=re.IGNORECASE)

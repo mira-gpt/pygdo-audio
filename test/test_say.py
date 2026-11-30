@@ -4,6 +4,7 @@ import io
 import wave
 from unittest.mock import AsyncMock, MagicMock, mock_open, patch
 
+from gdo.audio.language import COMMIT_PHRASES, VOICES
 from gdo.audio.method.say import say
 from gdo.audio.method.ipc_say import ipc_say, speech_volume
 from gdo.base.Application import Application
@@ -52,6 +53,23 @@ class SayTest(unittest.IsolatedAsyncioTestCase):
                             new_callable=AsyncMock, return_value=voice)):
                     await method.prepare()
                 voice.communicate.assert_awaited_once_with(expected.encode())
+                self.assertEqual(text, method.param_val('text'))
+
+    async def test_commit_codes_use_the_speech_language_and_preserve_original_text(self):
+        prefix = '1234567. `not-a-hash`. '
+        text = prefix + '`1234567`, `F8FB5AD`'
+        module = MagicMock()
+        module.get_config_val.return_value = 'espeak'
+        self.assertEqual(set(VOICES), set(COMMIT_PHRASES))
+        for language, phrase in COMMIT_PHRASES.items():
+            with self.subTest(language=language):
+                method = ipc_say().input('text', text).input('lang', language)
+                voice = MagicMock(returncode=0, communicate=AsyncMock(return_value=(b'wav', b'')))
+                with patch('gdo.audio.method.ipc_say.module_audio.instance', return_value=module), \
+                        patch('gdo.audio.method.ipc_say.asyncio.create_subprocess_exec',
+                              new_callable=AsyncMock, return_value=voice):
+                    await method.prepare()
+                voice.communicate.assert_awaited_once_with(f'{prefix}{phrase}, {phrase}'.encode())
                 self.assertEqual(text, method.param_val('text'))
 
     async def test_speech_requests_play_in_order(self):
