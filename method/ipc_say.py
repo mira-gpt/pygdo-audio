@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from gdo.audio.module_audio import module_audio
 from gdo.audio.language import COMMIT_PHRASES, VOICES
+from gdo.audio.SpeechChunks import CODE_FENCE, playback_chunks, speech_without_code
 from gdo.audio.live_speech_volume import SPEECH_ID_PROPERTY
 from gdo.audio.SpeechEnvelope import speech_envelope
 from gdo.audio.SpeechPlayback import SpeechPlayback
@@ -72,9 +73,9 @@ class ipc_say(Method):
 
     async def play(self):
         async with self._speech_lock:
-            from gdo.audio.SpeechChunks import playback_chunks
             text = self.param_val('text')
-            if len(text) <= 300:
+            # Keep fences whole until prepare() makes the speech-only copy.
+            if len(text) <= 300 or CODE_FENCE.search(text):
                 await self._play_one()
             else:
                 language = self.param_val('lang')
@@ -98,7 +99,8 @@ class ipc_say(Method):
         if language not in VOICES:
             raise ValueError('Unsupported speech language')
         backend = module.get_config_val('audio_tts_backend') or 'espeak'
-        spoken = COMMIT_CODE.sub(COMMIT_PHRASES.get(language, COMMIT_PHRASES['en']), self.param_val('text'))
+        spoken = speech_without_code(self.param_val('text'))
+        spoken = COMMIT_CODE.sub(COMMIT_PHRASES.get(language, COMMIT_PHRASES['en']), spoken)
         spoken = re.sub(r'\s*:\*\s*', ' kisses ', spoken)
         spoken = re.sub(r'\bKhedr\b', 'Keddre', spoken, flags=re.IGNORECASE)
         if language == 'de':

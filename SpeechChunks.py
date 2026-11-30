@@ -1,12 +1,24 @@
 """Bounded speech requests split into IPC-sized pieces and playback chunks."""
 import base64
 import math
+import re
 import time
 import uuid
 
 MAX_SPEECH_BYTES = 4096
 PART_BYTES = 300
 MAX_PARTS = math.ceil(MAX_SPEECH_BYTES / PART_BYTES)
+CODE_FENCE = re.compile(r'(?<!`)(`{3,})(?!`)[\s\S]*?(?<!`)\1`*(?!`)')
+
+
+def speech_without_code(text):
+    """Replace complete backtick fences before splitting text for speech."""
+    def replace(match):
+        left = ' ' if match.start() and text[match.start() - 1].isalnum() else ''
+        right = ' ' if match.end() < len(text) and text[match.end()].isalnum() else ''
+        return f'{left}sloppy code{right}'
+
+    return CODE_FENCE.sub(replace, text)
 
 
 def ipc_parts(text, language):
