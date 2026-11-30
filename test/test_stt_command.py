@@ -12,7 +12,7 @@ class STTCommandTest(IsolatedAsyncioTestCase):
         Application.mode(Mode.render_cli)
 
     async def test_stt_saves_only_the_selected_backend(self):
-        for backend in ('whisper', 'qwen'):
+        for backend in ('whisper', 'qwen', 'qwen-rust'):
             with self.subTest(backend=backend):
                 method = stt().input('backend', backend)
                 method.reply = Mock()

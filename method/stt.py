@@ -12,7 +12,8 @@ class stt(Method):
         return 'owner'
 
     def gdo_parameters(self):
-        return [GDT_Enum('backend').choices({'whisper': 'Whisper', 'qwen': 'Qwen3-ASR'}).not_null().positional()]
+        return [GDT_Enum('backend').choices({'whisper': 'Whisper', 'qwen': 'Qwen3-ASR',
+                                            'qwen-rust': 'Qwen3-ASR (Rust socket)'}).not_null().positional()]
 
     async def gdo_execute(self):
         backend = self.param_val('backend')

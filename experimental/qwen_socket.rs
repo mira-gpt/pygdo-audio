@@ -52,10 +52,17 @@ fn main() -> io::Result<()> {
     if !metadata.is_dir() || metadata.permissions().mode() & 0o077 != 0 {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "socket directory must be private"));
     }
+    let mut worker = Command::new(args.next().ok_or_else(usage)?)
+        .args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    let mut ready = [0; 4];
+    if worker.stdout.as_mut().unwrap().read_exact(&mut ready).is_err() || &ready != b"STT\n" {
+        let _ = worker.kill();
+        let _ = worker.wait();
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "worker did not become ready"));
+    }
+    // Socket existence is the readiness signal for Dog.
     let listener = UnixListener::bind(socket)?;
     fs::set_permissions(socket, Permissions::from_mode(0o600))?;
-    let worker = Command::new(args.next().ok_or_else(usage)?)
-        .args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
     let worker = Arc::new(Mutex::new(Some(worker)));
     for client in listener.incoming() {
         let mut client = client?;

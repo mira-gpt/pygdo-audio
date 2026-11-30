@@ -190,10 +190,16 @@ microphone transcription separately with `$transcribe 0` or `$transcribe 1`.
 
 ### Experimental Rust socket
 
-This prototype is not wired into Dog. It accepts one request at a time and
-rejects overlap instead of queuing old audio. Qwen stays loaded in one Python
-child; neither process opens the microphone or stores the clips. From the
-PyGDO checkout, with the Qwen requirements already available:
+Select it in Dog with `$stt qwen-rust`. The command only saves the choice.
+When you enable transcription with `$transcribe 1`, Dog builds the helper
+with `rustc`, launches one Python model worker in a private socket directory,
+and waits for the model before opening the microphone. Stopping transcription
+or switching backend stops both processes. This needs Rust on Dog's PATH
+and the same local Python dependencies and model weights as `$stt qwen`.
+
+The socket accepts one request at a time and rejects overlap instead of
+queuing old audio. Neither helper process opens the microphone or stores
+clips. For a standalone launch from the PyGDO checkout:
 
 ```sh
 trial=$(mktemp -d)
@@ -205,8 +211,8 @@ Use a private socket directory. Each connection sends two ASCII language-code
 bytes, a little-endian 32-bit byte count, and up to 20 seconds of 16 kHz mono
 signed 16-bit little-endian PCM. The reply is a little-endian 32-bit UTF-8
 length followed by text; `0xfffffffe` means busy, `0xffffffff` means error.
-Clients should use a deadline and discard stale results. The prototype does
-not yet supervise or restart a hung model worker.
+Dog applies a per-request deadline. If the worker hangs, transcription stops
+and the helper is cleaned up; it is not restarted automatically.
 
 ## Planned commands
 

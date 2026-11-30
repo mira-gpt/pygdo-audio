@@ -47,6 +47,7 @@ class module_audio(GDO_Module):
             GDT_User('audio_operator').tooltip('tt_audio_operator'),
             GDT_Bool('audio_microphone').not_null().initial('0').tooltip('tt_audio_microphone'),
             GDT_Enum('audio_stt_backend').choices({'auto': 'Qwen3-ASR (Whisper fallback)', 'qwen': 'Qwen3-ASR',
+                                                  'qwen-rust': 'Qwen3-ASR (Rust socket)',
                                                   'whisper': 'Whisper'}).not_null().initial('whisper').tooltip('tt_audio_stt_backend'),
             GDT_Path('audio_qwen_model_path').tooltip('tt_audio_qwen_model_path'),
             GDT_String('audio_microphone_session_user').ascii().maxlen(32).tooltip('tt_audio_microphone_session_user'),

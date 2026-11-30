@@ -18,6 +18,8 @@ def main():
     torch.set_num_threads(args.threads)
     model = load_qwen_model(args.model)
     incoming, outgoing = sys.stdin.buffer, sys.stdout.buffer
+    outgoing.write(b'STT\n')
+    outgoing.flush()
     while header := incoming.read(6):
         if len(header) != 6:
             break

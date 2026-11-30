@@ -68,17 +68,28 @@ async def run_microphone(operator, channel, session_user: str | None = None,
                          backend_name: str = 'whisper', model_path: str | None = None):
     if not Application.EVENTS._subscribers.get('audio_chatstream'):
         raise RuntimeError('No audio chatstream consumer is available.')
+    if backend_name == 'qwen-rust':
+        from gdo.audio.qwen_socket import qwen_socket_backend
+        async with qwen_socket_backend(language, model_path) as backend:
+            await _capture_microphone(operator, channel, session_user, language, min_letters,
+                                      backend_name, backend)
+        return
+    backend_name, model = await asyncio.to_thread(load_stt_model, backend_name, model_path)
+    backend = WhisperPCMBackend(model, language=language, normalize=True)
+    await _capture_microphone(operator, channel, session_user, language, min_letters, backend_name, backend)
+
+
+async def _capture_microphone(operator, channel, session_user, language, min_letters, backend_name, backend):
     channel_id = int(channel.get_id())
     user_id = str(operator.get_id())
     stream_id = 'microphone-' + uuid4().hex
-    backend_name, model = await asyncio.to_thread(load_stt_model, backend_name, model_path)
     source = await default_microphone(session_user)
     capture_route = PCMRoute(WhisperPCMBackend.FORMAT, capacity=8)
     speech_route = PCMRoute(WhisperPCMBackend.FORMAT, capacity=4)
     diagnostics = MicrophoneDiagnostics()
     # SpeechTurns already rejects silent frames. A second whole-segment RMS
     # gate wrongly rejects quiet speech diluted by the trailing silence.
-    backend = TimedSTT(WhisperPCMBackend(model, language=language, normalize=True), diagnostics)
+    backend = TimedSTT(backend, diagnostics)
     diagnostics.mark('ready', force=True, state='listening', language=language, backend=backend_name)
 
     async def emit(event):
