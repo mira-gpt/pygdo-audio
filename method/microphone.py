@@ -4,6 +4,10 @@ from gdo.core.GDT_Bool import GDT_Bool
 
 
 class microphone(Method):
+    @classmethod
+    def gdo_trig(cls):
+        return 'transcribe'
+
     def gdo_user_permission(self):
         return 'owner'
 

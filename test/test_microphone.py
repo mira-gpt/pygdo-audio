@@ -2,12 +2,22 @@ import asyncio
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from gdo.audio.microphone import MicrophoneController, microphone_event, run_microphone
+from gdo.audio.microphone import MicrophoneController, load_stt_model, microphone_event, run_microphone
 from gdo.audio.pcm import PCMChunk
 from gdo.audio.stt import TranscriptEvent
 
 
 class MicrophoneTest(unittest.IsolatedAsyncioTestCase):
+    def test_explicit_qwen_selects_local_model(self):
+        from pathlib import Path
+        with patch('gdo.audio.qwen_asr.load_qwen_model') as load:
+            self.assertEqual(('qwen', load.return_value), load_stt_model('qwen', '/models/qwen'))
+            load.assert_called_once_with(Path('/models/qwen'))
+
+    def test_auto_without_weights_uses_whisper(self):
+        with patch('gdo.audio.microphone.load_local_whisper') as whisper:
+            self.assertEqual(('whisper', whisper.return_value), load_stt_model('auto', '/missing/qwen'))
+
     def test_event_uses_bash_channel_and_operator_identity(self):
         event = TranscriptEvent('microphone-abc', 3, 'final', 'Hello\nworld')
         self.assertEqual(
@@ -37,11 +47,14 @@ class MicrophoneTest(unittest.IsolatedAsyncioTestCase):
         bash = MagicMock()
         channel = bash.get_or_create_channel.return_value
         started = asyncio.Event()
-        async def fake_run(_operator, _channel, _session_user, _language, _minimum):
+        async def fake_run(_operator, _channel, _session_user, _language, _minimum, *, backend_name, model_path):
+            self.assertEqual('qwen', backend_name)
+            self.assertEqual('/models/qwen', model_path)
             started.set()
             await asyncio.Event().wait()
+        enabled = (True, '42', None, 'en', 4, 'qwen', '/models/qwen')
         with patch.object(controller, 'is_running_dog', return_value=True), \
-                patch.object(controller, 'settings', side_effect=[(True, '42', None, 'en', 4), (True, '42', None, 'en', 4), (False, '42', None, 'en', 4)]), \
+                patch.object(controller, 'settings', side_effect=[enabled, enabled, (False, *enabled[1:])]), \
                 patch('gdo.core.GDO_User.GDO_User.table') as table, \
                 patch('gdo.core.connector.Bash.Bash.get_server', return_value=bash), \
                 patch('gdo.audio.microphone.run_microphone', side_effect=fake_run) as run:
@@ -57,7 +70,7 @@ class MicrophoneTest(unittest.IsolatedAsyncioTestCase):
     async def test_missing_operator_never_starts_capture(self):
         controller = MicrophoneController(MagicMock())
         with patch.object(controller, 'is_running_dog', return_value=True), \
-                patch.object(controller, 'settings', return_value=(True, None, None, 'en', 4)), \
+                patch.object(controller, 'settings', return_value=(True, None, None, 'en', 4, 'whisper', None)), \
                 patch('gdo.audio.microphone.run_microphone') as run, \
                 patch('gdo.audio.microphone.Logger.warning') as warning:
             await controller.reconcile()

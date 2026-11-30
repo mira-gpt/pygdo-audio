@@ -5,6 +5,10 @@ import subprocess
 from pathlib import Path
 
 
+def default_model_path() -> Path:
+    return Path.home() / 'models' / 'Qwen3-ASR-1.7B-hf'
+
+
 class QwenASR:
     def __init__(self, processor, model):
         self.processor = processor
@@ -29,16 +33,18 @@ class QwenASR:
         inputs = inputs.to(self.model.device, self.model.dtype)
         with torch.inference_mode():
             tokens = self.model.generate(**inputs, max_new_tokens=256)
-        text = self.processor.decode(tokens[:, inputs['input_ids'].shape[1]:],
-                                     return_format='transcription_only')[0]
-        return {'text': text.strip()}
+        result = self.processor.decode(tokens[:, inputs['input_ids'].shape[1]:], return_format='parsed')[0]
+        return {'text': result['transcription'].strip(), 'language': result['language'] or language}
 
 
 def load_qwen_model(model_path):
     path = Path(model_path).expanduser()
     if not (path / 'model.safetensors').is_file():
         raise ValueError('Qwen model weights not found in the local directory.')
-    from transformers import AutoModelForMultimodalLM, AutoProcessor
+    try:
+        from transformers import AutoModelForMultimodalLM, AutoProcessor
+    except ImportError as error:
+        raise RuntimeError('Install the optional requirements-qwen.txt to use Qwen ASR.') from error
 
     processor = AutoProcessor.from_pretrained(path, local_files_only=True, trust_remote_code=False)
     model = AutoModelForMultimodalLM.from_pretrained(path, local_files_only=True,
@@ -49,8 +55,9 @@ def load_qwen_model(model_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('audio', type=Path)
-    parser.add_argument('--model', type=Path, default=Path.home() / 'models' / 'Qwen3-ASR-1.7B-hf')
+    parser.add_argument('--model', type=Path, default=default_model_path())
     parser.add_argument('--language', default='de')
+    parser.add_argument('--show-language', action='store_true')
     parser.add_argument('--threads', type=int, choices=range(1, 9), default=2)
     args = parser.parse_args()
     if not args.audio.is_file():
@@ -59,7 +66,9 @@ def main():
 
     torch.set_num_threads(args.threads)
     model = load_qwen_model(args.model)
-    print(model.transcribe(args.audio, args.language)['text'])
+    result = model.transcribe(args.audio, None if args.language == 'auto' else args.language)
+    prefix = f"[{result['language'] or 'unknown'}] " if args.show_language else ''
+    print(prefix + result['text'])
 
 
 if __name__ == '__main__':

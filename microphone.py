@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from importlib.util import find_spec
 from pathlib import Path
 from uuid import uuid4
 
@@ -46,14 +47,31 @@ def load_local_whisper():
     return whisper.load_model(str(path), device='cpu')
 
 
+def load_stt_model(backend: str, model_path: str | None = None):
+    if backend in ('auto', 'qwen'):
+        from gdo.audio.qwen_asr import default_model_path, load_qwen_model
+        path = Path(model_path).expanduser() if model_path else default_model_path()
+        if backend == 'qwen' or ((path / 'model.safetensors').is_file() and find_spec('transformers')):
+            try:
+                return 'qwen', load_qwen_model(path)
+            except (ImportError, OSError, TypeError, ValueError, RuntimeError) as error:
+                if backend == 'qwen':
+                    raise
+                Logger.warning(f'Qwen ASR could not start ({type(error).__name__}); using Whisper.')
+    if backend in ('auto', 'whisper'):
+        return 'whisper', load_local_whisper()
+    raise ValueError('Unknown speech recognition backend.')
+
+
 async def run_microphone(operator, channel, session_user: str | None = None,
-                         language: str = 'en', min_letters: int = 4):
+                         language: str = 'en', min_letters: int = 4, *,
+                         backend_name: str = 'whisper', model_path: str | None = None):
     if not Application.EVENTS._subscribers.get('audio_chatstream'):
         raise RuntimeError('No audio chatstream consumer is available.')
     channel_id = int(channel.get_id())
     user_id = str(operator.get_id())
     stream_id = 'microphone-' + uuid4().hex
-    model = await asyncio.to_thread(load_local_whisper)
+    backend_name, model = await asyncio.to_thread(load_stt_model, backend_name, model_path)
     source = await default_microphone(session_user)
     capture_route = PCMRoute(WhisperPCMBackend.FORMAT, capacity=8)
     speech_route = PCMRoute(WhisperPCMBackend.FORMAT, capacity=4)
@@ -61,7 +79,7 @@ async def run_microphone(operator, channel, session_user: str | None = None,
     # SpeechTurns already rejects silent frames. A second whole-segment RMS
     # gate wrongly rejects quiet speech diluted by the trailing silence.
     backend = TimedSTT(WhisperPCMBackend(model, language=language, normalize=True), diagnostics)
-    diagnostics.mark('ready', force=True, state='listening', language=language)
+    diagnostics.mark('ready', force=True, state='listening', language=language, backend=backend_name)
 
     async def emit(event):
         MicrophoneMeter.set_transcription_text(event.text)
@@ -139,11 +157,15 @@ class MicrophoneController:
         session_user = table.get_by_vals({'mv_module': module_id, 'mv_key': 'audio_microphone_session_user'})
         language = table.get_by_vals({'mv_module': module_id, 'mv_key': 'audio_microphone_language'})
         minimum = table.get_by_vals({'mv_module': module_id, 'mv_key': 'audio_transcript_min_letters'})
+        backend = table.get_by_vals({'mv_module': module_id, 'mv_key': 'audio_stt_backend'})
+        model = table.get_by_vals({'mv_module': module_id, 'mv_key': 'audio_qwen_model_path'})
         return (bool(enabled and enabled.gdo_val('mv_val') == '1'),
                 operator.gdo_val('mv_val') if operator else None,
                 session_user.gdo_val('mv_val') if session_user else None,
                 language.gdo_val('mv_val') if language else 'en',
-                int(minimum.gdo_val('mv_val')) if minimum else 4)
+                int(minimum.gdo_val('mv_val')) if minimum else 4,
+                backend.gdo_val('mv_val') if backend else 'whisper',
+                model.gdo_val('mv_val') if model else None)
 
     async def stop(self):
         if self.task and not self.task.done():
@@ -159,7 +181,7 @@ class MicrophoneController:
             return
         try:
             settings = self.settings()
-            enabled, operator_id, session_user, language, min_letters = settings
+            enabled, operator_id, session_user, language, min_letters, backend, model_path = settings
             from gdo.audio.meter_only import MeterOnly
             meter_only = getattr(self.module, 'meter_only', None)
             if not enabled:
@@ -202,7 +224,8 @@ class MicrophoneController:
             self.active_session_user = session_user
             self.active_settings = settings
             MicrophoneMeter.transcription_state('starting')
-            self.task = asyncio.create_task(run_microphone(operator, channel, session_user, language, min_letters))
+            self.task = asyncio.create_task(run_microphone(operator, channel, session_user, language, min_letters,
+                                                          backend_name=backend, model_path=model_path))
         except Exception as error:
             await self.stop()
             MicrophoneMeter.transcription_state('error')

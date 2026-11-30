@@ -164,19 +164,49 @@ It loads Whisper only when called. The helper does not start a listener,
 select an audio device, record audio, or send the event on its own. The caller
 chooses the emitter that forwards the event into PyGDO.
 
-## Offline Qwen trial
+## Local Qwen transcription
 
 From the PyGDO checkout, use a Python environment with PyTorch, NumPy and
 Transformers 5.13 or later, plus `ffmpeg` on PATH:
 
 ```sh
-python -m gdo.audio.qwen_asr /path/to/clip.wav --language de --threads 2
+python -m pip install -r gdo/audio/requirements-qwen.txt
+python -m gdo.audio.qwen_asr /path/to/clip.wav --language auto --show-language --threads 2
 ```
 
 The command uses local Qwen3-ASR weights in
 `~/models/Qwen3-ASR-1.7B-hf` by default (`--model` overrides the directory).
-It prints the transcript without starting the microphone, sending chat
-messages, or switching the live Whisper backend.
+It prints the transcript without starting the microphone or sending chat
+messages. `--language de` forces German; `auto` reports one language label
+per clip and does not identify speakers.
+
+The live `audio_stt_backend` default remains `whisper`. Select `qwen` to
+require Qwen, or `auto` to prefer it when its optional dependencies and local
+weights are available. Auto falls back to Whisper if Qwen cannot load. Use
+`audio_qwen_model_path` to override the model directory for Dog. The microphone
+enable switch and live language setting are independent of the backend choice.
+Owners can select the backend with `$stt whisper` or `$stt qwen`, and toggle
+microphone transcription separately with `$transcribe 0` or `$transcribe 1`.
+
+### Experimental Rust socket
+
+This prototype is not wired into Dog. It accepts one request at a time and
+rejects overlap instead of queuing old audio. Qwen stays loaded in one Python
+child; neither process opens the microphone or stores the clips. From the
+PyGDO checkout, with the Qwen requirements already available:
+
+```sh
+trial=$(mktemp -d)
+rustc --edition=2021 gdo/audio/experimental/qwen_socket.rs -o "$trial/qwen_socket"
+"$trial/qwen_socket" "$trial/stt.sock" python3 -m gdo.audio.qwen_worker
+```
+
+Use a private socket directory. Each connection sends two ASCII language-code
+bytes, a little-endian 32-bit byte count, and up to 20 seconds of 16 kHz mono
+signed 16-bit little-endian PCM. The reply is a little-endian 32-bit UTF-8
+length followed by text; `0xfffffffe` means busy, `0xffffffff` means error.
+Clients should use a deadline and discard stale results. The prototype does
+not yet supervise or restart a hung model worker.
 
 ## Planned commands
 
