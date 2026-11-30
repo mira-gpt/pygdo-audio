@@ -78,6 +78,20 @@ class module_audio(GDO_Module):
     def gdo_subscribe_events(self):
         from gdo.base.Application import Application
         Application.EVENTS.add_timer_async(2, self.microphone_timer, Application.EVENTS.FOREVER)
+        Application.EVENTS.subscribe('module_audio_audio_speech_volume_changed', self.on_speech_volume_changed)
+
+    async def on_speech_volume_changed(self, _module, field):
+        from gdo.base.Application import Application
+        if not Application.IS_DOG:
+            return
+        from gdo.audio.live_speech_volume import set_live_speech_volume
+        from gdo.audio.method.ipc_say import speech_volume
+        from gdo.base.Logger import Logger
+        try:
+            await set_live_speech_volume(speech_volume(field.get_val()),
+                                         self.get_config_val('audio_output_session_user') or None)
+        except (OSError, ValueError, TimeoutError) as error:
+            Logger.warning(f'Could not adjust active Mira speech volume: {type(error).__name__}')
 
     async def microphone_timer(self):
         await self.microphone.reconcile()

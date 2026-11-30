@@ -20,3 +20,8 @@ class SpeechPlayback:
     def is_playing(cls):
         with cls._lock:
             return bool(cls._active)
+
+    @classmethod
+    def has(cls, speech_id):
+        with cls._lock:
+            return isinstance(speech_id, str) and speech_id in cls._active

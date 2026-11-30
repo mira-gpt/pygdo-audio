@@ -124,11 +124,13 @@ class SayTest(unittest.IsolatedAsyncioTestCase):
         module.get_config_val.side_effect = lambda key: {
             'audio_tts_backend': 'espeak', 'audio_output_session_user': 'gizmore'}.get(key)
         with patch.object(Application, 'IS_DOG', True), \
+                patch('gdo.audio.method.ipc_say.uuid4', return_value=MagicMock(hex='speech-id')), \
                 patch('gdo.audio.method.ipc_say.module_audio.instance', return_value=module), \
                 patch('gdo.audio.method.ipc_say.audio_session_command', return_value=['session-player']) as session, \
                 patch('gdo.audio.method.ipc_say.asyncio.create_subprocess_exec', new_callable=AsyncMock, side_effect=[voice, player]) as spawn:
             await method.play()
-        session.assert_called_once_with(['paplay', '--device', 'sink', '--stream-name', 'mira-voice', '--volume', '52429'], 'gizmore')
+        session.assert_called_once_with(['paplay', '--device', 'sink', '--stream-name', 'mira-voice',
+                                         '--property=mira.speech.id=speech-id', '--volume', '52429'], 'gizmore')
         self.assertEqual('session-player', spawn.await_args_list[1].args[0])
 
     def test_speech_volume_percentage(self):

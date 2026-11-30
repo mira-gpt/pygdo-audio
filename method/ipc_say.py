@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from gdo.audio.module_audio import module_audio
 from gdo.audio.language import VOICES
+from gdo.audio.live_speech_volume import SPEECH_ID_PROPERTY
 from gdo.audio.SpeechEnvelope import speech_envelope
 from gdo.audio.SpeechPlayback import SpeechPlayback
 from gdo.audio.PlaybackTasks import PlaybackTasks
@@ -141,6 +142,7 @@ class ipc_say(Method):
                 wav = prepared if prepared is not None else await self.prepare()
                 player_command = audio_session_command(
                     ['paplay', '--device', target, '--stream-name', 'mira-voice',
+                     f'--property={SPEECH_ID_PROPERTY}={speech_id}',
                      '--volume', str(speech_volume(module.get_config_val('audio_speech_volume')))],
                     module.get_config_val('audio_output_session_user') or None)
                 player = await asyncio.create_subprocess_exec(
