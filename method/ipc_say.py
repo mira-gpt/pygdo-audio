@@ -139,6 +139,8 @@ class ipc_say(Method):
         backend = module.get_config_val('audio_tts_backend') or 'espeak'
         spoken = re.sub(r'\s*:\*\s*', ' kisses ', self.param_val('text'))
         spoken = re.sub(r'\bKhedr\b', 'Keddre', spoken, flags=re.IGNORECASE)
+        if language == 'de':
+            spoken = re.sub(r'\blive\b', 'Leif', spoken, flags=re.IGNORECASE)
         if backend == 'edge':
             voice_name = module.get_config_val('audio_edge_voice') or EDGE_VOICES[language]
             return await edge_speech_to_wav(spoken, voice_name)
