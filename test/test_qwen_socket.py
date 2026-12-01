@@ -39,19 +39,16 @@ class QwenSocketTest(IsolatedAsyncioTestCase):
                     await backend.transcribe(chunk)
             self.assertEqual(requests, [struct.pack('<2sI', b'ko', len(data)) + data] * 3)
 
-    async def test_capture_uses_worker_context_only_for_rust_backend(self):
+    async def test_capture_attaches_without_loading_a_model(self):
         operator, channel, backend = Mock(), Mock(), Mock()
-        context = AsyncMock()
-        context.__aenter__.return_value = backend
         with (
             patch('gdo.audio.microphone.Application.EVENTS',
                   Mock(_subscribers={'audio_chatstream': [Mock()]}), create=True),
-            patch('gdo.audio.qwen_socket.qwen_socket_backend', return_value=context) as start,
+            patch('gdo.audio.qwen_socket.shared_qwen_backend', return_value=backend) as attach,
             patch('gdo.audio.microphone._capture_microphone', new_callable=AsyncMock) as capture,
             patch('gdo.audio.microphone.load_stt_model') as local_model,
         ):
             await run_microphone(operator, channel, 'mira', backend_name='qwen-rust', model_path='/model')
-        start.assert_called_once_with('en', '/model')
+        attach.assert_called_once_with('en')
         capture.assert_awaited_once_with(operator, channel, 'mira', 'en', 4, 'qwen-rust', backend)
-        context.__aexit__.assert_awaited_once()
         local_model.assert_not_called()

@@ -188,31 +188,38 @@ enable switch and live language setting are independent of the backend choice.
 Owners can select the backend with `$stt whisper` or `$stt qwen`, and toggle
 microphone transcription separately with `$transcribe 0` or `$transcribe 1`.
 
-### Experimental Rust socket
+### Shared Qwen ASR daemon
 
-Select it in Dog with `$stt qwen-rust`. The command only saves the choice.
-When you enable transcription with `$transcribe 1`, Dog builds the helper
-with `rustc`, launches one Python model worker in a private socket directory,
-and waits for the model before opening the microphone. Stopping transcription
-or switching backend stops both processes. This needs Rust on Dog's PATH
-and the same local Python dependencies and model weights as `$stt qwen`.
-
-The socket accepts one request at a time and rejects overlap instead of
-queuing old audio. Neither helper process opens the microphone or stores
-clips. For a standalone launch from the PyGDO checkout:
+Start the daemon once, independently of Dog and SIP, from the PyGDO root:
 
 ```sh
-trial=$(mktemp -d)
-rustc --edition=2021 gdo/audio/experimental/qwen_socket.rs -o "$trial/qwen_socket"
-"$trial/qwen_socket" "$trial/stt.sock" python3 -m gdo.audio.qwen_worker
+qwen_dir="$HOME/.local/run/mira-qwen"
+install -d -m 700 "$qwen_dir"
+rustc --edition=2021 -O gdo/audio/experimental/qwen_socket.rs -o "$qwen_dir/qwen_socket"
+"$qwen_dir/qwen_socket" "$qwen_dir/stt.sock" python3 -m gdo.audio.qwen_worker
 ```
 
-Use a private socket directory. Each connection sends two ASCII language-code
+Wait for `Qwen ASR ready`. In Dog, select `$stt qwen-rust` and enable
+transcription separately. The SIP daemon worker can use the same socket with
+`--qwen-language de`. Both are clients only; stopping either doesn't stop
+the ASR daemon. Run them under the same account, or set both clients'
+`MIRA_QWEN_SOCKET` to an accessible, deliberately shared path. With that
+environment variable set, Dog's `qwen` and `auto` selections also attach
+instead of loading a local model. Set a model override on the daemon's
+`qwen_worker --model PATH`, not on the clients.
+
+The socket accepts one request at a time and rejects overlap instead of
+queuing old audio. Neither daemon process opens the microphone or stores
+clips. A second launcher at the same socket fails before loading the model.
+If a forced shutdown leaves a stale socket, verify the daemon isn't running
+before removing that socket file.
+
+Each connection sends two ASCII language-code
 bytes, a little-endian 32-bit byte count, and up to 20 seconds of 16 kHz mono
 signed 16-bit little-endian PCM. The reply is a little-endian 32-bit UTF-8
 length followed by text; `0xfffffffe` means busy, `0xffffffff` means error.
-Dog applies a per-request deadline. If the worker hangs, transcription stops
-and the helper is cleaned up; it is not restarted automatically.
+Clients apply a per-request deadline. If the worker hangs, restart the
+shared daemon separately; neither client starts a replacement.
 
 ## Planned commands
 

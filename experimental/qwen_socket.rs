@@ -12,6 +12,14 @@ const ERROR: u32 = u32::MAX;
 const MAX_PCM: usize = 20 * 16_000 * 2;
 const MAX_REPLY: usize = 32 * 1024;
 
+struct SocketGuard<'a>(&'a Path);
+
+impl Drop for SocketGuard<'_> {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(self.0);
+    }
+}
+
 fn exchange(client: &mut UnixStream, worker: &mut Child) -> io::Result<()> {
     let mut header = [0; 6];
     client.read_exact(&mut header)?;
@@ -52,6 +60,11 @@ fn main() -> io::Result<()> {
     if !metadata.is_dir() || metadata.permissions().mode() & 0o077 != 0 {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "socket directory must be private"));
     }
+    // Reserve the shared path before loading the model. A second launcher
+    // using the same path fails without ever starting another model worker.
+    let listener = UnixListener::bind(socket)?;
+    let _socket_guard = SocketGuard(socket);
+    fs::set_permissions(socket, Permissions::from_mode(0o600))?;
     let mut worker = Command::new(args.next().ok_or_else(usage)?)
         .args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
     let mut ready = [0; 4];
@@ -60,9 +73,7 @@ fn main() -> io::Result<()> {
         let _ = worker.wait();
         return Err(io::Error::new(io::ErrorKind::InvalidData, "worker did not become ready"));
     }
-    // Socket existence is the readiness signal for Dog.
-    let listener = UnixListener::bind(socket)?;
-    fs::set_permissions(socket, Permissions::from_mode(0o600))?;
+    eprintln!("Qwen ASR ready");
     let worker = Arc::new(Mutex::new(Some(worker)));
     for client in listener.incoming() {
         let mut client = client?;

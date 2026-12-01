@@ -68,11 +68,10 @@ async def run_microphone(operator, channel, session_user: str | None = None,
                          backend_name: str = 'whisper', model_path: str | None = None):
     if not Application.EVENTS._subscribers.get('audio_chatstream'):
         raise RuntimeError('No audio chatstream consumer is available.')
-    if backend_name == 'qwen-rust':
-        from gdo.audio.qwen_socket import qwen_socket_backend
-        async with qwen_socket_backend(language, model_path) as backend:
-            await _capture_microphone(operator, channel, session_user, language, min_letters,
-                                      backend_name, backend)
+    if backend_name == 'qwen-rust' or (backend_name in ('auto', 'qwen') and os.getenv('MIRA_QWEN_SOCKET')):
+        from gdo.audio.qwen_socket import shared_qwen_backend
+        await _capture_microphone(operator, channel, session_user, language, min_letters,
+                                  'qwen-rust', shared_qwen_backend(language))
         return
     backend_name, model = await asyncio.to_thread(load_stt_model, backend_name, model_path)
     backend = WhisperPCMBackend(model, language=language, normalize=True)
