@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from gdo.audio.module_audio import module_audio
 from gdo.audio.language import COMMIT_PHRASES, VOICES
-from gdo.audio.SpeechChunks import CODE_FENCE, playback_chunks, speech_without_code
+from gdo.audio.SpeechChunks import CODE_FENCE, playback_chunks, speech_substitute, speech_without_code
 from gdo.audio.live_speech_volume import SPEECH_ID_PROPERTY
 from gdo.audio.SpeechEnvelope import speech_envelope
 from gdo.audio.SpeechPlayback import SpeechPlayback
@@ -100,7 +100,7 @@ class ipc_say(Method):
             raise ValueError('Unsupported speech language')
         backend = module.get_config_val('audio_tts_backend') or 'espeak'
         spoken = speech_without_code(self.param_val('text'))
-        spoken = COMMIT_CODE.sub(COMMIT_PHRASES.get(language, COMMIT_PHRASES['en']), spoken)
+        spoken = speech_substitute(COMMIT_CODE, spoken, COMMIT_PHRASES.get(language, COMMIT_PHRASES['en']))
         spoken = re.sub(r'\s*:\*\s*', ' kisses ', spoken)
         spoken = re.sub(r'\bKhedr\b', 'Keddre', spoken, flags=re.IGNORECASE)
         if language == 'de':

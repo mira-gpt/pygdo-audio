@@ -3,6 +3,7 @@ import base64
 import math
 import re
 import time
+import unicodedata
 import uuid
 
 MAX_SPEECH_BYTES = 4096
@@ -11,14 +12,22 @@ MAX_PARTS = math.ceil(MAX_SPEECH_BYTES / PART_BYTES)
 CODE_FENCE = re.compile(r'(?<!`)(`{3,})(?!`)[\s\S]*?(?<!`)\1`*(?!`)')
 
 
+def speech_substitute(pattern, text, phrase):
+    """Keep a spoken replacement separate from adjacent words, not punctuation."""
+    def word_part(character):
+        return character.isalnum() or character == '_' or unicodedata.category(character).startswith('M')
+
+    def replace(match):
+        left = ' ' if match.start() and word_part(text[match.start() - 1]) else ''
+        right = ' ' if match.end() < len(text) and word_part(text[match.end()]) else ''
+        return f'{left}{phrase}{right}'
+
+    return pattern.sub(replace, text)
+
+
 def speech_without_code(text):
     """Replace complete backtick fences before splitting text for speech."""
-    def replace(match):
-        left = ' ' if match.start() and text[match.start() - 1].isalnum() else ''
-        right = ' ' if match.end() < len(text) and text[match.end()].isalnum() else ''
-        return f'{left}sloppy code{right}'
-
-    return CODE_FENCE.sub(replace, text)
+    return speech_substitute(CODE_FENCE, text, 'sloppy code')
 
 
 def ipc_parts(text, language):

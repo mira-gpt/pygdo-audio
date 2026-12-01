@@ -56,8 +56,8 @@ class SayTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(text, method.param_val('text'))
 
     async def test_commit_codes_use_the_speech_language_and_preserve_original_text(self):
-        prefix = '1234567. `not-a-hash`. '
-        text = prefix + '`1234567`, `F8FB5AD`'
+        prefix = '1234567. `not-a-hash`. Cafe\u0301'
+        text = prefix + '`1234567`next, (`F8FB5AD`).'
         module = MagicMock()
         module.get_config_val.return_value = 'espeak'
         self.assertEqual(set(VOICES), set(COMMIT_PHRASES))
@@ -69,7 +69,7 @@ class SayTest(unittest.IsolatedAsyncioTestCase):
                         patch('gdo.audio.method.ipc_say.asyncio.create_subprocess_exec',
                               new_callable=AsyncMock, return_value=voice):
                     await method.prepare()
-                voice.communicate.assert_awaited_once_with(f'{prefix}{phrase}, {phrase}'.encode())
+                voice.communicate.assert_awaited_once_with(f'{prefix} {phrase} next, ({phrase}).'.encode())
                 self.assertEqual(text, method.param_val('text'))
 
     async def test_speech_requests_play_in_order(self):
