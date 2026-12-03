@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from gdo.audio.pcm import PCMChunk, PCMRoute
 from gdo.audio.stt import WhisperPCMBackend
 from gdo.audio.session import audio_session_command
+from gdo.base.process_label import labeled_command
 
 
 @dataclass(frozen=True)
@@ -27,10 +28,10 @@ async def capture_pulse(route: PCMRoute, source: str, chunk_seconds: int = 4,
         raise ValueError('Chunk duration must be 0.1–30 seconds.')
     size = int(route.pcm_format.bytes_per_second * chunk_seconds)
     size -= size % route.pcm_format.frame_size
-    command = audio_session_command([
+    command = audio_session_command(labeled_command([
         'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error',
         '-f', 'pulse', '-i', source, '-ac', '1', '-ar', '16000',
-        '-f', 's16le', 'pipe:1'], session_user)
+        '-f', 's16le', 'pipe:1'], 'dog-pcm-capture', 'audio-pcm-capture'), session_user)
     process = await asyncio.create_subprocess_exec(*command, stdout=asyncio.subprocess.PIPE,
                                                    start_new_session=True)
     sequence = 0

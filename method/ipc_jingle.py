@@ -1,4 +1,5 @@
 import asyncio
+from gdo.base.process_label import labeled_command
 
 from gdo.audio.jingles import jingle_path
 from gdo.audio.PlaybackTasks import PlaybackTasks
@@ -32,9 +33,10 @@ class ipc_jingle(Method):
                 if not target:
                     raise ValueError('Audio output device is not configured')
                 path = jingle_path(self.param_val('key'))
-                command = audio_session_command([
+                command = audio_session_command(labeled_command([
                     'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error',
                     '-re', '-i', str(path), '-vn', '-f', 'pulse', '-device', target, 'jingle'],
+                    'dog-jingle', 'audio-jingle-playback'),
                     module.get_config_val('audio_output_session_user') or None)
                 process = await asyncio.create_subprocess_exec(
                     *command,

@@ -8,6 +8,7 @@ from gdo.audio.language import COMMIT_PHRASES, VOICES
 from gdo.audio.method.say import say
 from gdo.audio.method.ipc_say import ipc_say, speech_volume
 from gdo.base.Application import Application
+from gdo.base.process_label import labeled_command
 from gdo.base.Render import Mode
 
 
@@ -36,7 +37,8 @@ class SayTest(unittest.IsolatedAsyncioTestCase):
                 patch('gdo.audio.method.ipc_say.asyncio.create_subprocess_exec',
                       new_callable=AsyncMock, return_value=voice) as synth:
             await method.prepare()
-        self.assertEqual('espeak-ng', synth.await_args.args[0])
+        self.assertEqual(tuple(labeled_command(['espeak-ng', '-v', 'de+f3', '--stdout', '--stdin'],
+                                               'dog-tts', 'speech-synthesis')), synth.await_args.args)
         voice.communicate.assert_awaited_once_with(b'Hallo, Keddre! Keddre und Khedron')
         self.assertEqual(text, method.param_val('text'))
 
@@ -147,8 +149,9 @@ class SayTest(unittest.IsolatedAsyncioTestCase):
                 patch('gdo.audio.method.ipc_say.audio_session_command', return_value=['session-player']) as session, \
                 patch('gdo.audio.method.ipc_say.asyncio.create_subprocess_exec', new_callable=AsyncMock, side_effect=[voice, player]) as spawn:
             await method.play()
-        session.assert_called_once_with(['paplay', '--device', 'sink', '--stream-name', 'mira-voice',
-                                         '--property=mira.speech.id=speech-id', '--volume', '52429'], 'gizmore')
+        command = ['paplay', '--device', 'sink', '--stream-name', 'mira-voice',
+                   '--property=mira.speech.id=speech-id', '--volume', '52429']
+        session.assert_called_once_with(labeled_command(command, 'dog-speech-play', 'synthesized-speech-playback'), 'gizmore')
         self.assertEqual('session-player', spawn.await_args_list[1].args[0])
 
     def test_speech_volume_percentage(self):
@@ -228,7 +231,8 @@ class SayTest(unittest.IsolatedAsyncioTestCase):
         voice.communicate.assert_awaited_once_with(b'Quack!')
         player.communicate.assert_awaited_once_with(b'wav')
         args = spawn.call_args_list[1].args
-        self.assertEqual(args[0], 'paplay')
+        first = labeled_command(['paplay'], 'dog-speech-play', 'synthesized-speech-playback')
+        self.assertEqual(tuple(first), args[:len(first)])
         self.assertEqual(args[args.index('--device') + 1], 'mira_effects')
         self.assertIn('de+f3', spawn.call_args_list[0].args)
 
@@ -250,7 +254,8 @@ class SayTest(unittest.IsolatedAsyncioTestCase):
                 patch('builtins.open', mock_open(read_data='{"audio": {"sample_rate": 22050}}')), \
                 patch('gdo.audio.method.ipc_say.asyncio.create_subprocess_exec', new_callable=AsyncMock, side_effect=[voice, player]) as spawn:
             await method.play()
-        self.assertEqual(('/opt/piper', '--model', '/opt/de.onnx', '--output-raw'), spawn.call_args_list[0].args)
+        self.assertEqual(tuple(labeled_command(['/opt/piper', '--model', '/opt/de.onnx', '--output-raw'],
+                                               'dog-tts', 'speech-synthesis')), spawn.call_args_list[0].args)
         with wave.open(io.BytesIO(player.communicate.await_args.args[0]), 'rb') as result:
             self.assertEqual(22050, result.getframerate())
             self.assertEqual(b'\x01\x00' * 100, result.readframes(100))
@@ -270,7 +275,8 @@ class SayTest(unittest.IsolatedAsyncioTestCase):
                 patch('gdo.audio.method.ipc_say.asyncio.create_subprocess_exec', new_callable=AsyncMock, return_value=voice) as spawn:
             result = await method.prepare()
         self.assertTrue(result.startswith(b'RIFF'))
-        self.assertEqual(('/opt/piper', '--model', '/opt/sv.onnx', '--output-raw'), spawn.call_args.args)
+        self.assertEqual(tuple(labeled_command(['/opt/piper', '--model', '/opt/sv.onnx', '--output-raw'],
+                                               'dog-tts', 'speech-synthesis')), spawn.call_args.args)
 
     async def test_piper_selects_french_model(self):
         method = ipc_say()
@@ -287,7 +293,8 @@ class SayTest(unittest.IsolatedAsyncioTestCase):
                 patch('gdo.audio.method.ipc_say.asyncio.create_subprocess_exec', new_callable=AsyncMock, return_value=voice) as spawn:
             result = await method.prepare()
         self.assertTrue(result.startswith(b'RIFF'))
-        self.assertEqual(('/opt/piper', '--model', '/opt/fr.onnx', '--output-raw'), spawn.call_args.args)
+        self.assertEqual(tuple(labeled_command(['/opt/piper', '--model', '/opt/fr.onnx', '--output-raw'],
+                                               'dog-tts', 'speech-synthesis')), spawn.call_args.args)
 
     async def test_speech_events_bracket_playback(self):
         method = ipc_say()

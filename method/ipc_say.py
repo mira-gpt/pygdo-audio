@@ -17,6 +17,7 @@ from gdo.audio.session import audio_session_command
 from gdo.base.Application import Application
 from gdo.base.Logger import Logger
 from gdo.base.Method import Method
+from gdo.base.process_label import labeled_command
 from gdo.core.GDT_String import GDT_String
 
 COMMIT_CODE = re.compile(r'(?<!`)\x60(?:[0-9a-f]{7,12}|[0-9a-f]{40}|[0-9a-f]{64})\x60(?!`)', re.I)
@@ -117,7 +118,7 @@ class ipc_say(Method):
         else:
             raise ValueError('Unsupported speech backend')
         voice = await asyncio.create_subprocess_exec(
-            *command, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            *labeled_command(command, 'dog-tts', 'speech-synthesis'), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL)
         try:
             # Change only the spoken text; captions and stored messages stay intact.
@@ -146,9 +147,10 @@ class ipc_say(Method):
                     raise ValueError('Audio output device is not configured')
                 wav = prepared if prepared is not None else await self.prepare()
                 player_command = audio_session_command(
-                    ['paplay', '--device', target, '--stream-name', 'mira-voice',
+                    labeled_command(['paplay', '--device', target, '--stream-name', 'mira-voice',
                      f'--property={SPEECH_ID_PROPERTY}={speech_id}',
                      '--volume', str(speech_volume(module.get_config_val('audio_speech_volume')))],
+                                    'dog-speech-play', 'synthesized-speech-playback'),
                     module.get_config_val('audio_output_session_user') or None)
                 player = await asyncio.create_subprocess_exec(
                     *player_command,

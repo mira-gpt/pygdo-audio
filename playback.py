@@ -1,4 +1,5 @@
 import asyncio
+from gdo.base.process_label import labeled_command
 from pathlib import Path
 
 
@@ -7,8 +8,9 @@ async def play_file(path: Path, output_device: str) -> None:
     if not output_device:
         raise ValueError('Audio output device is not configured')
     process = await asyncio.create_subprocess_exec(
-        'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error',
-        '-re', '-i', str(path), '-vn', '-f', 'pulse', '-device', output_device, 'pygdo-audio',
+        *labeled_command(['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error',
+                          '-re', '-i', str(path), '-vn', '-f', 'pulse', '-device', output_device, 'pygdo-audio'],
+                         'dog-audio-play', 'audio-file-playback'),
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
     try:
         if await process.wait():

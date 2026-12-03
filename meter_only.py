@@ -6,6 +6,7 @@ import signal
 from gdo.audio.meter import MicrophoneMeter
 from gdo.audio.session import audio_session_command
 from gdo.base.Logger import Logger
+from gdo.base.process_label import labeled_command
 
 
 class MeterOnly:
@@ -22,11 +23,11 @@ class MeterOnly:
         from gdo.audio.microphone import default_microphone
         session_user = self.module.get_config_val('audio_microphone_session_user') or None
         source = await default_microphone(session_user)
-        command = audio_session_command([
+        command = audio_session_command(labeled_command([
             'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-f', 'pulse',
             '-sample_rate', '16000', '-channels', '1', '-fragment_size', '1600',
             '-i', source, '-ac', '1', '-ar', '16000', '-flush_packets', '1',
-            '-f', 's16le', 'pipe:1'], session_user)
+            '-f', 's16le', 'pipe:1'], 'dog-mic-meter', 'microphone-level-meter'), session_user)
         process = await asyncio.create_subprocess_exec(*command, stdout=asyncio.subprocess.PIPE,
                                                        stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
         MicrophoneMeter.state('unknown')

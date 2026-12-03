@@ -2,6 +2,7 @@
 
 import argparse
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -23,9 +24,13 @@ class QwenASR:
                 raise ValueError('An existing local audio file is required.')
             import numpy as np
 
+            command = ['ffmpeg', '-nostdin', '-v', 'error', '-protocol_whitelist', 'file,pipe',
+                       '-i', str(path.resolve()), '-vn', '-ac', '1', '-ar', '16000', '-f', 'f32le', 'pipe:1']
+            if sys.platform.startswith('linux'):
+                helper = Path(__file__).resolve().parents[1] / 'base' / 'process_label.py'
+                command = ['python3', str(helper), 'dog-asr-decode', 'qwen-asr-audio-decoder', *command]
             pcm = subprocess.run(
-                ['ffmpeg', '-nostdin', '-v', 'error', '-protocol_whitelist', 'file,pipe',
-                 '-i', str(path.resolve()), '-vn', '-ac', '1', '-ar', '16000', '-f', 'f32le', 'pipe:1'],
+                command,
                 check=True, stdout=subprocess.PIPE, timeout=30,
             ).stdout
             audio = np.frombuffer(pcm, dtype='<f4').copy()
