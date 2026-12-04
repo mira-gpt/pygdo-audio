@@ -3,7 +3,7 @@ from __future__ import annotations
 from gdo.base.GDO_Module import GDO_Module
 from gdo.base.GDO import GDO
 from gdo.base.GDT import GDT
-from gdo.audio.stt_profiles import PROFILE_DEFAULTS, STT_BACKENDS, WHISPER_MODELS
+from gdo.audio.stt_profiles import PROFILE_DEFAULTS, PROFILE_MODELS, STT_BACKENDS
 from gdo.core.GDT_String import GDT_String
 from gdo.core.GDT_User import GDT_User
 from gdo.core.GDT_Bool import GDT_Bool
@@ -49,7 +49,7 @@ class module_audio(GDO_Module):
             GDT_User('audio_operator').tooltip('tt_audio_operator'),
             GDT_Bool('audio_microphone').not_null().initial('0').tooltip('tt_audio_microphone'),
             GDT_Enum('audio_stt_backend').choices(STT_BACKENDS).not_null().initial('whisper').tooltip('tt_audio_stt_backend'),
-            *(GDT_Enum(f'audio_stt_{profile}').choices(WHISPER_MODELS).not_null()
+            *(GDT_Enum(f'audio_stt_{profile}').choices(PROFILE_MODELS).not_null()
               .initial(model).tooltip(f'tt_audio_stt_{profile}') for profile, model in PROFILE_DEFAULTS.items()),
             GDT_Path('audio_qwen_model_path').tooltip('tt_audio_qwen_model_path'),
             GDT_String('audio_microphone_session_user').ascii().maxlen(32).tooltip('tt_audio_microphone_session_user'),

@@ -13,7 +13,7 @@ from gdo.audio.diagnostics import MicrophoneDiagnostics, TimedSTT
 from gdo.audio.pcm import PCMRoute
 from gdo.audio.session import audio_session_command
 from gdo.audio.stt import STTStream, WhisperPCMBackend
-from gdo.audio.stt_profiles import PROFILE_DEFAULTS, profile_model
+from gdo.audio.stt_profiles import PROFILE_DEFAULTS, QWEN_FAST_MODEL, fast_qwen_model_path, profile_model
 from gdo.audio.turns import segment_speech
 from gdo.audio.whisper import load_local_whisper, render_chatstream
 from gdo.base.Application import Application
@@ -43,6 +43,9 @@ async def default_microphone(session_user: str | None = None) -> str:
 def load_stt_model(backend: str, model_path: str | None = None):
     if backend in PROFILE_DEFAULTS:
         model = model_path or PROFILE_DEFAULTS[backend]
+        if model == QWEN_FAST_MODEL:
+            from gdo.audio.qwen_asr import load_qwen_model
+            return f'qwen:{backend}:{model}', load_qwen_model(fast_qwen_model_path())
         return f'whisper:{backend}:{model}', load_local_whisper(model)
     if backend in ('auto', 'qwen'):
         from gdo.audio.qwen_asr import default_model_path, load_qwen_model

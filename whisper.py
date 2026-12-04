@@ -8,7 +8,7 @@ import re
 from threading import Lock
 from typing import Protocol
 
-from gdo.audio.stt_profiles import WHISPER_MODELS
+from gdo.audio.stt_profiles import QWEN_FAST_MODEL, WHISPER_MODELS, fast_qwen_model_path
 
 
 class WhisperModel(Protocol):
@@ -48,6 +48,9 @@ _profile_lock = Lock()
 
 @lru_cache(maxsize=1)
 def _call_model(model_name: str) -> WhisperModel:
+    if model_name == QWEN_FAST_MODEL:
+        from gdo.audio.qwen_asr import load_qwen_model
+        return load_qwen_model(fast_qwen_model_path())
     return load_local_whisper(model_name)
 
 
