@@ -13,8 +13,9 @@ from gdo.audio.diagnostics import MicrophoneDiagnostics, TimedSTT
 from gdo.audio.pcm import PCMRoute
 from gdo.audio.session import audio_session_command
 from gdo.audio.stt import STTStream, WhisperPCMBackend
+from gdo.audio.stt_profiles import PROFILE_DEFAULTS, profile_model
 from gdo.audio.turns import segment_speech
-from gdo.audio.whisper import render_chatstream
+from gdo.audio.whisper import load_local_whisper, render_chatstream
 from gdo.base.Application import Application
 from gdo.base.Logger import Logger
 
@@ -39,15 +40,10 @@ async def default_microphone(session_user: str | None = None) -> str:
     return source
 
 
-def load_local_whisper():
-    import whisper
-    path = Path.home() / '.cache' / 'whisper' / 'base.pt'
-    if not path.is_file():
-        raise RuntimeError('Local Whisper base model is missing; no download was attempted.')
-    return whisper.load_model(str(path), device='cpu')
-
-
 def load_stt_model(backend: str, model_path: str | None = None):
+    if backend in PROFILE_DEFAULTS:
+        model = model_path or PROFILE_DEFAULTS[backend]
+        return f'whisper:{backend}:{model}', load_local_whisper(model)
     if backend in ('auto', 'qwen'):
         from gdo.audio.qwen_asr import default_model_path, load_qwen_model
         path = Path(model_path).expanduser() if model_path else default_model_path()
@@ -168,14 +164,20 @@ class MicrophoneController:
         language = table.get_by_vals({'mv_module': module_id, 'mv_key': 'audio_microphone_language'})
         minimum = table.get_by_vals({'mv_module': module_id, 'mv_key': 'audio_transcript_min_letters'})
         backend = table.get_by_vals({'mv_module': module_id, 'mv_key': 'audio_stt_backend'})
-        model = table.get_by_vals({'mv_module': module_id, 'mv_key': 'audio_qwen_model_path'})
+        backend = backend.gdo_val('mv_val') if backend else 'whisper'
+
+        def get_setting(key):
+            entry = table.get_by_vals({'mv_module': module_id, 'mv_key': key})
+            return entry.gdo_val('mv_val') if entry else None
+
+        model = (profile_model(backend, get_setting) if backend in PROFILE_DEFAULTS
+                 else get_setting('audio_qwen_model_path'))
         return (bool(enabled and enabled.gdo_val('mv_val') == '1'),
                 operator.gdo_val('mv_val') if operator else None,
                 session_user.gdo_val('mv_val') if session_user else None,
                 language.gdo_val('mv_val') if language else 'en',
                 int(minimum.gdo_val('mv_val')) if minimum else 4,
-                backend.gdo_val('mv_val') if backend else 'whisper',
-                model.gdo_val('mv_val') if model else None)
+                backend, model)
 
     async def stop(self):
         if self.task and not self.task.done():

@@ -1,4 +1,5 @@
 from gdo.audio.module_audio import module_audio
+from gdo.audio.stt_profiles import STT_BACKENDS
 from gdo.base.Method import Method
 from gdo.core.GDT_Enum import GDT_Enum
 
@@ -12,8 +13,7 @@ class stt(Method):
         return 'owner'
 
     def gdo_parameters(self):
-        return [GDT_Enum('backend').choices({'whisper': 'Whisper', 'qwen': 'Qwen3-ASR',
-                                            'qwen-rust': 'Qwen3-ASR (Rust socket)'}).not_null().positional()]
+        return [GDT_Enum('backend').choices(STT_BACKENDS).not_null().positional()]
 
     async def gdo_execute(self):
         backend = self.param_val('backend')

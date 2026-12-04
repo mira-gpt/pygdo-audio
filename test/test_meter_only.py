@@ -66,7 +66,7 @@ class MeterOnlyTest(unittest.IsolatedAsyncioTestCase):
         MicrophoneMeter.update(b'\x00\x40' * 100)
         try:
             with patch.object(controller, 'is_running_dog', return_value=True), \
-                    patch.object(controller, 'settings', return_value=(False, None, None, 'en', 4)):
+                    patch.object(controller, 'settings', return_value=(False, None, None, 'en', 4, 'whisper', None)):
                 await controller.reconcile()
             self.assertEqual('on', MicrophoneMeter.snapshot()[0])
             self.assertEqual('off', MicrophoneMeter.transcription_snapshot())

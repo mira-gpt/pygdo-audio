@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from functools import lru_cache
 from pathlib import Path
 import re
+from threading import Lock
 from typing import Protocol
+
+from gdo.audio.stt_profiles import WHISPER_MODELS
 
 
 class WhisperModel(Protocol):
@@ -28,6 +32,32 @@ def load_whisper_model(model_name: str) -> WhisperModel:
     return whisper.load_model(model_name)
 
 
+def load_local_whisper(model_name: str = 'base') -> WhisperModel:
+    if model_name not in WHISPER_MODELS:
+        raise ValueError(f'Unsupported Whisper model: {model_name}')
+    import whisper
+    filename = 'large-v3-turbo' if model_name == 'turbo' else model_name
+    path = Path.home() / '.cache' / 'whisper' / f'{filename}.pt'
+    if not path.is_file():
+        raise RuntimeError(f'Local Whisper {model_name} model is missing; no download was attempted.')
+    return whisper.load_model(str(path), device='cpu')
+
+
+_profile_lock = Lock()
+
+
+@lru_cache(maxsize=1)
+def _call_model(model_name: str) -> WhisperModel:
+    return load_local_whisper(model_name)
+
+
+def transcribe_profile_clip(path: str, language: str, model_name: str) -> dict:
+    # Whisper installs temporary decoder hooks; do not share a model across
+    # simultaneous calls without serializing their inference.
+    with _profile_lock:
+        return _call_model(model_name).transcribe(path, language=language, fp16=False)
+
+
 def render_chatstream(channel_id: int, call_id: str, sequence: int, language: str, text: str) -> str:
     if channel_id < 1:
         raise ValueError('Chat stream channel id must be positive.')
@@ -49,12 +79,16 @@ async def transcribe_file(
     language: str = 'de',
     model_name: str = 'base',
     model_loader: WhisperModelLoader = load_whisper_model,
+    profile: str | None = None,
 ) -> str:
     path = Path(audio_file)
     if not path.is_file():
         raise ValueError('Audio file does not exist.')
-    model = await asyncio.to_thread(model_loader, model_name)
-    result = await asyncio.to_thread(model.transcribe, str(path), language=language)
+    if profile:
+        result = await asyncio.to_thread(transcribe_profile_clip, str(path), language, profile)
+    else:
+        model = await asyncio.to_thread(model_loader, model_name)
+        result = await asyncio.to_thread(model.transcribe, str(path), language=language)
     text = result.get('text', '')
     if not isinstance(text, str):
         raise ValueError('Whisper did not return transcript text.')

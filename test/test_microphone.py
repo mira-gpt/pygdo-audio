@@ -18,6 +18,16 @@ class MicrophoneTest(unittest.IsolatedAsyncioTestCase):
         with patch('gdo.audio.microphone.load_local_whisper') as whisper:
             self.assertEqual(('whisper', whisper.return_value), load_stt_model('auto', '/missing/qwen'))
 
+    def test_explicit_profiles_select_the_default_or_configured_whisper_model(self):
+        with patch('gdo.audio.microphone.load_local_whisper') as whisper:
+            for profile, configured, expected in (('fast', None, 'base'),
+                                                   ('accurate', None, 'small'),
+                                                   ('fast', 'tiny', 'tiny')):
+                with self.subTest(profile=profile, configured=configured):
+                    self.assertEqual((f'whisper:{profile}:{expected}', whisper.return_value),
+                                     load_stt_model(profile, configured))
+                    whisper.assert_called_with(expected)
+
     def test_event_uses_bash_channel_and_operator_identity(self):
         event = TranscriptEvent('microphone-abc', 3, 'final', 'Hello\nworld')
         self.assertEqual(

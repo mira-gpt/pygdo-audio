@@ -195,8 +195,14 @@ require Qwen, or `auto` to prefer it when its optional dependencies and local
 weights are available. Auto falls back to Whisper if Qwen cannot load. Use
 `audio_qwen_model_path` to override the model directory for Dog. The microphone
 enable switch and live language setting are independent of the backend choice.
-Owners can select the backend with `$stt whisper` or `$stt qwen`, and toggle
-microphone transcription separately with `$transcribe 0` or `$transcribe 1`.
+Owners can opt into `$stt fast` or `$stt accurate` for both microphone and SIP
+transcription. The module settings `audio_stt_fast` (default: Whisper base) and
+`audio_stt_accurate` (default: Whisper small) choose the Whisper model for each
+profile. The selected model must already be in the Dog user's
+`~/.cache/whisper/`; switching profiles never downloads weights. Use
+`$stt whisper` to return to the original behavior. The separate Qwen choices
+still apply only to the microphone. Toggle microphone transcription with
+`$transcribe 0` or `$transcribe 1`.
 
 ### Shared Qwen ASR daemon
 
