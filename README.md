@@ -52,6 +52,16 @@ the Dog interpreter from `gdo/audio/requirements.txt`; system FFmpeg,
 `paplay` (PulseAudio utilities), and `espeak-ng` or configured Piper/model
 files are separate. Local Whisper requires its own model and resources.
 
+For offline clip tests on Mogwai, select the model per run with `whisper-cli -m`.
+Use `ggml-base.bin` for the baseline or `ggml-large-v3-turbo-q5_0.bin` for an
+optional Turbo comparison, both under `/opt/whisper.cpp/models/`:
+
+```sh
+whisper-cli -m /opt/whisper.cpp/models/ggml-large-v3-turbo-q5_0.bin -l de -f clip.wav
+```
+
+This selects only the model for that command, not the live microphone or SIP backend.
+
 PipeWire's PulseAudio server or PulseAudio must be running in the desktop
 user's session. First inspect devices and existing modules; don't duplicate
 them, change the system default, or run `pactl` in the wrong Unix user's session:
