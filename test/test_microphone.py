@@ -20,7 +20,7 @@ class MicrophoneTest(unittest.IsolatedAsyncioTestCase):
 
     def test_explicit_profiles_select_the_default_or_configured_whisper_model(self):
         with patch('gdo.audio.microphone.load_local_whisper') as whisper:
-            for profile, configured, expected in (('fast', None, 'base'),
+            for profile, configured, expected in (('fast', 'base', 'base'),
                                                    ('accurate', None, 'small'),
                                                    ('fast', 'tiny', 'tiny')):
                 with self.subTest(profile=profile, configured=configured):
@@ -31,9 +31,11 @@ class MicrophoneTest(unittest.IsolatedAsyncioTestCase):
     def test_fast_profile_accepts_local_qwen_06b(self):
         from gdo.audio.stt_profiles import fast_qwen_model_path
         with patch('gdo.audio.qwen_asr.load_qwen_model') as qwen:
-            self.assertEqual(('qwen:fast:qwen-0.6b', qwen.return_value),
-                             load_stt_model('fast', 'qwen-0.6b'))
-            qwen.assert_called_once_with(fast_qwen_model_path())
+            expected = ('qwen:fast:qwen-0.6b', qwen.return_value)
+            self.assertEqual(expected, load_stt_model('fast'))
+            self.assertEqual(expected, load_stt_model('fast', 'qwen-0.6b'))
+            self.assertEqual([fast_qwen_model_path()] * 2,
+                             [args[0] for args, _ in qwen.call_args_list])
 
     def test_event_uses_bash_channel_and_operator_identity(self):
         event = TranscriptEvent('microphone-abc', 3, 'final', 'Hello\nworld')

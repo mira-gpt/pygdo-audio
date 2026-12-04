@@ -12,7 +12,7 @@ WHISPER_MODELS = {
 }
 PROFILE_MODELS = {**WHISPER_MODELS, QWEN_FAST_MODEL: 'Qwen3-ASR 0.6B'}
 
-PROFILE_DEFAULTS = {'fast': 'base', 'accurate': 'small'}
+PROFILE_DEFAULTS = {'fast': QWEN_FAST_MODEL, 'accurate': 'small'}
 STT_BACKENDS = {
     'whisper': 'Whisper base',
     'fast': 'Fast profile',
