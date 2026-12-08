@@ -381,6 +381,8 @@ CC0: https://huggingface.co/rhasspy/piper-voices/tree/main/sv/sv_SE/nst/medium.
 Polish (`pl`) speech can use `audio_piper_model_pl`; install the ONNX
 model and its adjacent `.onnx.json` from the
 [Polish Piper voice](https://huggingface.co/rhasspy/piper-voices/tree/3ec800dafed75d43bbca3a82f2e67acddbcaf9ac/pl/pl_PL/darkman/medium).
+Italian (`it`) can use `audio_piper_model_it` with the ONNX model and its
+adjacent JSON from the [Paola Piper voice](https://huggingface.co/rhasspy/piper-voices/tree/7e394cbe8861b97c4b4bccbae60f2ce57dcd916f/it/it_IT/paola/medium).
 
 Set `audio_output_device` to the intended PulseAudio/PipeWire sink, then use:
 
@@ -396,8 +398,8 @@ remixes/SID playback and video-zap audio. It does not stop unrelated desktop
 audio, microphone capture, or the visual video effect. A queued reply does not
 confirm that all playback has already stopped.
 `$audio.language de` selects German microphone transcription; `en`, `ko`, `vi`,
-`ja`, `sq`, `ru`, `ar`, `sv`, `fr`, and `pl` select English, Korean,
-Vietnamese, Japanese, Albanian, Russian, Arabic, Swedish, French, and Polish. The local Whisper
+`ja`, `sq`, `ru`, `ar`, `sv`, `fr`, `pl`, and `it` select English, Korean,
+Vietnamese, Japanese, Albanian, Russian, Arabic, Swedish, French, Polish, and Italian. The local Whisper
 `base` model is multilingual; recognition quality depends on the language and
 audio. This microphone setting is module-wide and defaults to English.
 

@@ -46,6 +46,7 @@ class module_audio(GDO_Module):
             GDT_String('audio_piper_model_sv').maxlen(512).tooltip('tt_audio_piper_model_sv'),
             GDT_String('audio_piper_model_fr').maxlen(512).tooltip('tt_audio_piper_model_fr'),
             GDT_String('audio_piper_model_pl').maxlen(512).tooltip('tt_audio_piper_model_pl'),
+            GDT_String('audio_piper_model_it').maxlen(512).tooltip('tt_audio_piper_model_it'),
             GDT_User('audio_operator').tooltip('tt_audio_operator'),
             GDT_Bool('audio_microphone').not_null().initial('0').tooltip('tt_audio_microphone'),
             GDT_Enum('audio_stt_backend').choices(STT_BACKENDS).not_null().initial('whisper').tooltip('tt_audio_stt_backend'),

@@ -1,5 +1,5 @@
-VOICES = {'en': 'en-us+f3', 'de': 'de+f3', 'ko': 'ko', 'vi': 'vi', 'ja': 'ja', 'sq': 'sq', 'ru': 'ru', 'ar': 'ar', 'sv': 'sv', 'fr': 'fr', 'pl': 'pl'}
-LANGUAGES = {'en': 'English', 'de': 'Deutsch', 'ko': '한국어', 'vi': 'Tiếng Việt', 'ja': '日本語', 'sq': 'Shqip', 'ru': 'Русский', 'ar': 'العربية', 'sv': 'Svenska', 'fr': 'Français', 'pl': 'Polski'}
+VOICES = {'en': 'en-us+f3', 'de': 'de+f3', 'ko': 'ko', 'vi': 'vi', 'ja': 'ja', 'sq': 'sq', 'ru': 'ru', 'ar': 'ar', 'sv': 'sv', 'fr': 'fr', 'pl': 'pl', 'it': 'it'}
+LANGUAGES = {'en': 'English', 'de': 'Deutsch', 'ko': '한국어', 'vi': 'Tiếng Việt', 'ja': '日本語', 'sq': 'Shqip', 'ru': 'Русский', 'ar': 'العربية', 'sv': 'Svenska', 'fr': 'Français', 'pl': 'Polski', 'it': 'Italiano'}
 
 COMMIT_PHRASES = {
     'en': 'a commit',
@@ -13,6 +13,7 @@ COMMIT_PHRASES = {
     'sv': 'en commit',
     'fr': 'un commit',
     'pl': 'jeden komit',
+    'it': 'un commit',
 }
 
 
