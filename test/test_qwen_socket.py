@@ -41,14 +41,16 @@ class QwenSocketTest(IsolatedAsyncioTestCase):
 
     async def test_capture_attaches_without_loading_a_model(self):
         operator, channel, backend = Mock(), Mock(), Mock()
-        with (
-            patch('gdo.audio.microphone.Application.EVENTS',
-                  Mock(_subscribers={'audio_chatstream': [Mock()]}), create=True),
-            patch('gdo.audio.qwen_socket.shared_qwen_backend', return_value=backend) as attach,
-            patch('gdo.audio.microphone._capture_microphone', new_callable=AsyncMock) as capture,
-            patch('gdo.audio.microphone.load_stt_model') as local_model,
-        ):
-            await run_microphone(operator, channel, 'mira', backend_name='qwen-rust', model_path='/model')
-        attach.assert_called_once_with('en')
-        capture.assert_awaited_once_with(operator, channel, 'mira', 'en', 4, 'qwen-rust', backend)
-        local_model.assert_not_called()
+        for choice, profile in (('fast', 'fast'), ('slow', 'slow'), ('accurate', 'slow'), ('qwen-rust', 'fast')):
+            with (
+                self.subTest(choice=choice),
+                patch('gdo.audio.microphone.Application.EVENTS',
+                      Mock(_subscribers={'audio_chatstream': [Mock()]}), create=True),
+                patch('gdo.audio.stt_services.service_backend', new_callable=AsyncMock, return_value=backend) as attach,
+                patch('gdo.audio.microphone._capture_microphone', new_callable=AsyncMock) as capture,
+                patch('gdo.audio.microphone.load_stt_model') as local_model,
+            ):
+                await run_microphone(operator, channel, 'mira', backend_name=choice, model_path='/model')
+            attach.assert_awaited_once_with(profile, 'en')
+            capture.assert_awaited_once_with(operator, channel, 'mira', 'en', 4, profile, backend)
+            local_model.assert_not_called()

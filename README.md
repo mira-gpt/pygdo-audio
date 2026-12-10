@@ -190,54 +190,34 @@ It prints the transcript without starting the microphone or sending chat
 messages. `--language de` forces German; `auto` reports one language label
 per clip and does not identify speakers.
 
-The live `audio_stt_backend` default remains `whisper`. Select `qwen` to
-require Qwen, or `auto` to prefer it when its optional dependencies and local
-weights are available. Auto falls back to Whisper if Qwen cannot load. Use
-`audio_qwen_model_path` to override the model directory for Dog. The microphone
-enable switch and live language setting are independent of the backend choice.
-Owners can opt into `$stt fast` or `$stt accurate` for microphone and legacy
-SIP transcription. The module settings `audio_stt_fast` (default: Qwen3-ASR 0.6B)
-and `audio_stt_accurate` (default: Whisper small) choose a local model. Select
-`qwen-0.6b` to use Qwen3-ASR from `~/models/Qwen3-ASR-0.6B-transformers`;
-Whisper weights must already be in `~/.cache/whisper/`. Switching never
-downloads weights. The detached SIP daemon selects its model independently:
-point its dedicated Qwen socket worker at the same model directory to try the
-0.6B model for calls only. Use `$stt whisper` to return to the original
-microphone behavior. Toggle microphone transcription with `$transcribe 0`
-or `$transcribe 1`.
+### Audio transcription services: Fast and Slow
 
-### Shared Qwen ASR daemon
+Audio provides two shared, supervised services. Fast defaults to Qwen3-ASR
+0.6B (`~/models/Qwen3-ASR-0.6B-transformers`); Slow defaults to Qwen3-ASR
+1.7B (`~/models/Qwen3-ASR-1.7B-hf`). SIP uses Fast when available and falls
+back to Slow. It does not run a separate transcription service.
 
-Start the daemon once, independently of Dog and SIP, from the PyGDO root:
+Install Audio's `systemd/pygdo-stt@.service` as a user unit and start the
+`pygdo-stt@fast.service` and `pygdo-stt@slow.service` instances. Run these
+under the same account as Dog. Set `PYTHONPATH` to the PyGDO root and
+`PYGDO_STT_PYTHON` to the model environment's Python in
+`~/.config/pygdo/stt-fast.env` and `stt-slow.env` if needed. Either file can
+override its local model through `MIRA_QWEN_ASR_MODEL`. When migrating,
+retire the old SIP and shared Qwen launchers instead of running them alongside
+Fast and Slow. The two sockets are under
+`$XDG_RUNTIME_DIR/pygdo-stt-<profile>/stt.sock`; clients can override them
+with `MIRA_STT_FAST_SOCKET` or `MIRA_STT_SLOW_SOCKET`.
 
-```sh
-qwen_dir="$HOME/.local/run/mira-qwen"
-install -d -m 700 "$qwen_dir"
-rustc --edition=2021 -O gdo/audio/experimental/qwen_socket.rs -o "$qwen_dir/qwen_socket"
-"$qwen_dir/qwen_socket" "$qwen_dir/stt.sock" python3 -m gdo.audio.qwen_worker
-```
+Use `$stt fast` (the default) or `$stt slow` for the microphone.
+`accurate` and `qwen-rust` remain aliases for Slow and Fast respectively.
+Explicit legacy local engine settings (`whisper`, `qwen`, `auto`) are still
+available. Toggle capture separately with `$transcribe 0|1`. The optional
+`stt.status` command reports both services. Neither SIP nor Dog starts a
+model service as a side effect of connecting.
 
-Wait for `Qwen ASR ready`. In Dog, select `$stt qwen-rust` and enable
-transcription separately. The SIP daemon worker can use the same socket with
-`--qwen-language de`. Both are clients only; stopping either doesn't stop
-the ASR daemon. Run them under the same account, or set both clients'
-`MIRA_QWEN_SOCKET` to an accessible, deliberately shared path. With that
-environment variable set, Dog's `qwen` and `auto` selections also attach
-instead of loading a local model. Set a model override on the daemon's
-`qwen_worker --model PATH`, not on the clients.
-
-The socket accepts one request at a time and rejects overlap instead of
-queuing old audio. Neither daemon process opens the microphone or stores
-clips. A second launcher at the same socket fails before loading the model.
-If a forced shutdown leaves a stale socket, verify the daemon isn't running
-before removing that socket file.
-
-Each connection sends two ASCII language-code
-bytes, a little-endian 32-bit byte count, and up to 20 seconds of 16 kHz mono
-signed 16-bit little-endian PCM. The reply is a little-endian 32-bit UTF-8
-length followed by text; `0xfffffffe` means busy, `0xffffffff` means error.
-Clients apply a per-request deadline. If the worker hangs, restart the
-shared daemon separately; neither client starts a replacement.
+Each service accepts one inference request at a time (up to 20 seconds of
+16 kHz mono s16le PCM). It refuses concurrent requests instead of queuing old
+audio and stores neither audio nor transcripts. Status probes send no audio.
 
 ## Planned commands
 

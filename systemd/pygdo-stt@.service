@@ -1,0 +1,17 @@
+[Unit]
+Description=PyGDO speech recognition (%i)
+
+[Service]
+Type=simple
+Environment=PYGDO_STT_PYTHON=/usr/bin/python3
+EnvironmentFile=-%h/.config/pygdo/stt-%i.env
+RuntimeDirectory=pygdo-stt-%i
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/env ${PYGDO_STT_PYTHON} -m gdo.audio.stt_daemon %t/pygdo-stt-%i/stt.sock --profile %i
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=10s
+
+[Install]
+WantedBy=default.target

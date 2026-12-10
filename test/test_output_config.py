@@ -39,7 +39,7 @@ class AudioOutputConfigTest(unittest.TestCase):
     def test_language_and_fragment_filter_defaults(self):
         settings = {field.get_name(): field for field in module_audio().gdo_module_config()}
         self.assertEqual('en', settings['audio_microphone_language'].get_initial())
-        self.assertEqual('whisper', settings['audio_stt_backend'].get_initial())
+        self.assertEqual('fast', settings['audio_stt_backend'].get_initial())
         self.assertEqual('qwen-0.6b', settings['audio_stt_fast'].get_initial())
         self.assertEqual('small', settings['audio_stt_accurate'].get_initial())
         self.assertEqual('4', settings['audio_transcript_min_letters'].get_initial())

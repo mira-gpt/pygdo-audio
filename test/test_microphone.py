@@ -118,7 +118,7 @@ class MicrophoneTest(unittest.IsolatedAsyncioTestCase):
                 patch('gdo.audio.microphone.capture_pulse', side_effect=fake_capture), \
                 patch('gdo.audio.microphone.Logger.debug'), \
                 patch('gdo.audio.microphone.Application.EVENTS', events, create=True):
-            await run_microphone(operator, channel)
+            await run_microphone(operator, channel, backend_name='whisper')
         message = events.publish.await_args.args
         self.assertEqual('audio_chatstream', message[0])
         self.assertIn('$chatstream 12 --lang=en', message[1])
@@ -143,7 +143,7 @@ class MicrophoneTest(unittest.IsolatedAsyncioTestCase):
                 patch('gdo.audio.microphone.capture_pulse', side_effect=fake_capture), \
                 patch('gdo.audio.microphone.Logger.debug'), \
                 patch('gdo.audio.microphone.Application.EVENTS', events, create=True):
-            await run_microphone(operator, channel)
+            await run_microphone(operator, channel, backend_name='whisper')
         model.transcribe.assert_called_once()
         self.assertIn('Mikrofon Test', events.publish.await_args.args[1])
 
@@ -166,7 +166,7 @@ class MicrophoneTest(unittest.IsolatedAsyncioTestCase):
                 patch('gdo.audio.microphone.capture_pulse', side_effect=fake_capture), \
                 patch('gdo.audio.microphone.Logger.debug'), \
                 patch('gdo.audio.microphone.Application.EVENTS', events, create=True):
-            await run_microphone(operator, channel)
+            await run_microphone(operator, channel, backend_name='whisper')
         model.transcribe.assert_not_called()
         events.publish.assert_not_awaited()
 
@@ -189,6 +189,6 @@ class MicrophoneTest(unittest.IsolatedAsyncioTestCase):
                 patch('gdo.audio.microphone.capture_pulse', side_effect=fake_capture), \
                 patch('gdo.audio.microphone.Logger.debug'), \
                 patch('gdo.audio.microphone.Application.EVENTS', events, create=True):
-            await run_microphone(operator, channel)
+            await run_microphone(operator, channel, backend_name='whisper')
         model.transcribe.assert_called_once()
         events.publish.assert_not_awaited()

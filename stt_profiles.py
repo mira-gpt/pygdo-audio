@@ -2,6 +2,8 @@ from pathlib import Path
 
 
 QWEN_FAST_MODEL = 'qwen-0.6b'
+DEFAULT_STT_BACKEND = 'fast'
+SERVICE_PROFILES = {'fast': 'fast', 'slow': 'slow', 'accurate': 'slow', 'qwen-rust': 'fast'}
 
 WHISPER_MODELS = {
     'tiny': 'Whisper tiny',
@@ -15,10 +17,11 @@ PROFILE_MODELS = {**WHISPER_MODELS, QWEN_FAST_MODEL: 'Qwen3-ASR 0.6B'}
 PROFILE_DEFAULTS = {'fast': QWEN_FAST_MODEL, 'accurate': 'small'}
 STT_BACKENDS = {
     'whisper': 'Whisper base',
-    'fast': 'Fast profile',
-    'accurate': 'Accurate profile',
+    'fast': 'Fast Audio service',
+    'slow': 'Slow Audio service',
+    'accurate': 'Slow Audio service (alias)',
     'qwen': 'Qwen3-ASR',
-    'qwen-rust': 'Qwen3-ASR (Rust socket)',
+    'qwen-rust': 'Fast Audio service (alias)',
     'auto': 'Qwen3-ASR (Whisper fallback)',
 }
 

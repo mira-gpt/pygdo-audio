@@ -13,7 +13,7 @@ from gdo.audio.diagnostics import MicrophoneDiagnostics, TimedSTT
 from gdo.audio.pcm import PCMRoute
 from gdo.audio.session import audio_session_command
 from gdo.audio.stt import STTStream, WhisperPCMBackend
-from gdo.audio.stt_profiles import PROFILE_DEFAULTS, QWEN_FAST_MODEL, fast_qwen_model_path, profile_model
+from gdo.audio.stt_profiles import DEFAULT_STT_BACKEND, PROFILE_DEFAULTS, QWEN_FAST_MODEL, SERVICE_PROFILES, fast_qwen_model_path
 from gdo.audio.turns import segment_speech
 from gdo.audio.whisper import load_local_whisper, render_chatstream
 from gdo.base.Application import Application
@@ -64,13 +64,16 @@ def load_stt_model(backend: str, model_path: str | None = None):
 
 async def run_microphone(operator, channel, session_user: str | None = None,
                          language: str = 'en', min_letters: int = 4, *,
-                         backend_name: str = 'whisper', model_path: str | None = None):
+                         backend_name: str = DEFAULT_STT_BACKEND, model_path: str | None = None):
     if not Application.EVENTS._subscribers.get('audio_chatstream'):
         raise RuntimeError('No audio chatstream consumer is available.')
-    if backend_name == 'qwen-rust' or (backend_name in ('auto', 'qwen') and os.getenv('MIRA_QWEN_SOCKET')):
-        from gdo.audio.qwen_socket import shared_qwen_backend
+    profile = SERVICE_PROFILES.get(backend_name)
+    if not profile and backend_name in ('auto', 'qwen') and os.getenv('MIRA_QWEN_SOCKET'):
+        profile = 'fast'
+    if profile:
+        from gdo.audio.stt_services import service_backend
         await _capture_microphone(operator, channel, session_user, language, min_letters,
-                                  'qwen-rust', shared_qwen_backend(language))
+                                  profile, await service_backend(profile, language))
         return
     backend_name, model = await asyncio.to_thread(load_stt_model, backend_name, model_path)
     backend = WhisperPCMBackend(model, language=language, normalize=True)
@@ -167,14 +170,13 @@ class MicrophoneController:
         language = table.get_by_vals({'mv_module': module_id, 'mv_key': 'audio_microphone_language'})
         minimum = table.get_by_vals({'mv_module': module_id, 'mv_key': 'audio_transcript_min_letters'})
         backend = table.get_by_vals({'mv_module': module_id, 'mv_key': 'audio_stt_backend'})
-        backend = backend.gdo_val('mv_val') if backend else 'whisper'
+        backend = backend.gdo_val('mv_val') if backend else DEFAULT_STT_BACKEND
 
         def get_setting(key):
             entry = table.get_by_vals({'mv_module': module_id, 'mv_key': key})
             return entry.gdo_val('mv_val') if entry else None
 
-        model = (profile_model(backend, get_setting) if backend in PROFILE_DEFAULTS
-                 else get_setting('audio_qwen_model_path'))
+        model = None if backend in SERVICE_PROFILES else get_setting('audio_qwen_model_path')
         return (bool(enabled and enabled.gdo_val('mv_val') == '1'),
                 operator.gdo_val('mv_val') if operator else None,
                 session_user.gdo_val('mv_val') if session_user else None,

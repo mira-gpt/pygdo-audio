@@ -1,16 +1,9 @@
-"""Client for the single, independently managed Qwen ASR daemon."""
+"""PCM client for the Audio transcription services."""
 
 import asyncio
-import os
 import struct
-from pathlib import Path
 
 from gdo.audio.stt import WhisperPCMBackend
-
-
-def shared_qwen_socket():
-    return Path(os.environ.get('MIRA_QWEN_SOCKET') or
-                Path.home() / '.local/run/mira-qwen/stt.sock').expanduser()
 
 
 class QwenSocketBackend:
@@ -37,10 +30,3 @@ class QwenSocketBackend:
                 return (await reader.readexactly(length)).decode()
             finally:
                 writer.close()
-
-
-def shared_qwen_backend(language):
-    path = shared_qwen_socket()
-    if not path.is_socket():
-        raise RuntimeError('Shared Qwen daemon socket is missing.')
-    return QwenSocketBackend(path, language)
