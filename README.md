@@ -197,7 +197,16 @@ Audio provides two shared, supervised services. Fast defaults to Qwen3-ASR
 1.7B (`~/models/Qwen3-ASR-1.7B-hf`). SIP uses Fast when available and falls
 back to Slow. It does not run a separate transcription service.
 
-Install Audio's `systemd/pygdo-stt@.service` as a user unit and start the
+On Dog startup Audio checks both sockets and starts missing supervisors in
+the background, under Dog's Unix account, without capturing any audio.
+It leaves live/listening/loading endpoints alone and logs startup failures.
+Set `PYGDO_STT_PYTHON` to the model environment's Python if needed; the
+launcher otherwise uses `~/.local/venvs/pygdo-qwen-asr/bin/python` if present
+or falls back to Dog's Python. A headless host without a runtime directory
+uses `~/.local/run/pygdo-stt-<profile>/`, with a private `startup.log` per profile.
+
+To supervise them independently, install Audio's `systemd/pygdo-stt@.service`
+as a user unit and start the
 `pygdo-stt@fast.service` and `pygdo-stt@slow.service` instances. Run these
 under the same account as Dog. Set `PYTHONPATH` to the PyGDO root and
 `PYGDO_STT_PYTHON` to the model environment's Python in
@@ -212,8 +221,8 @@ Use `$stt fast` (the default) or `$stt slow` for the microphone.
 `accurate` and `qwen-rust` remain aliases for Slow and Fast respectively.
 Explicit legacy local engine settings (`whisper`, `qwen`, `auto`) are still
 available. Toggle capture separately with `$transcribe 0|1`. The optional
-`stt.status` command reports both services. Neither SIP nor Dog starts a
-model service as a side effect of connecting.
+`stt.status` command reports both services. SIP does not launch a model
+service as a side effect of connecting.
 
 Each service accepts one inference request at a time (up to 20 seconds of
 16 kHz mono s16le PCM). It refuses concurrent requests instead of queuing old

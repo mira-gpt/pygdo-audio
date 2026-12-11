@@ -20,6 +20,8 @@ def service_socket(profile):
     if override:
         return Path(override).expanduser()
     runtime = Path(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}')
+    if not runtime.is_dir():
+        runtime = Path.home() / '.local' / 'run'
     return runtime / f'pygdo-stt-{profile}' / 'stt.sock'
 
 

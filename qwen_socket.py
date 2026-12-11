@@ -30,3 +30,18 @@ class QwenSocketBackend:
                 return (await reader.readexactly(length)).decode()
             finally:
                 writer.close()
+
+
+class SharedQwenBackend:
+    """Choose Audio's available shared endpoint for each speech turn."""
+
+    def __init__(self, language):
+        self.language = language
+
+    async def transcribe(self, chunk):
+        from gdo.audio.stt_services import probe_services
+
+        _, path = await probe_services()
+        if path is None:
+            return ''
+        return await QwenSocketBackend(path, self.language).transcribe(chunk)

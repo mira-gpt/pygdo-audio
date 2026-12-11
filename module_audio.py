@@ -81,7 +81,16 @@ class module_audio(GDO_Module):
     def gdo_subscribe_events(self):
         from gdo.base.Application import Application
         Application.EVENTS.add_timer_async(2, self.microphone_timer, Application.EVENTS.FOREVER)
+        Application.EVENTS.subscribe('dog_started', self.on_dog_started)
         Application.EVENTS.subscribe('module_audio_audio_speech_volume_changed', self.on_speech_volume_changed)
+
+    async def on_dog_started(self):
+        import asyncio
+        from gdo.base.Application import Application
+        from gdo.audio.stt_startup import ensure_services
+
+        if Application.IS_DOG and not (getattr(self, '_stt_startup', None) and not self._stt_startup.done()):
+            self._stt_startup = asyncio.create_task(ensure_services(), name='audio-stt-startup')
 
     async def on_speech_volume_changed(self, _module, field):
         from gdo.base.Application import Application
