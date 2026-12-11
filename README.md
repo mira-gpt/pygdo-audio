@@ -233,7 +233,7 @@ audio and stores neither audio nor transcripts. Status probes send no audio.
 `$audio.jingle v8` queues `jingles/v8.mp3` for playback on the configured
 output sink. Jingle files are local and ignored by Git. FFmpeg and access to
 the output's audio session are required.
-`$audio.jingle duck` plays the local synthesized duck jingle if installed.
+`$audio.jingle hah` plays the short “Hah!” clip bundled with the Video module.
 `$audio.say <text>` queues local speech using espeak-ng and the same sink.
 The short trigger is `$spk <text>`.
 One request accepts up to 4096 UTF-8 bytes. Long requests are transferred in
@@ -421,7 +421,7 @@ microphone session still apply. Anyone near the selected microphone can be
 transcribed; a successful command requests a change but does not prove capture
 or recognition is working. The microphone level meter is a separate feature.
 
-## Local Mixxx status
+## Local Mixxx control
 
 `$mixxx status` and `$mixxx ping` are read-only commands for authenticated
 owners on TCP and Bash. Start the compatible Mixxx build with
@@ -430,3 +430,154 @@ as Dog. Set `audio_mixxx_socket` if Dog should use a different absolute path.
 Existing TCP authentication applies; Mixxx itself listens only on a private
 Unix socket. For push events, connect directly to that socket and send
 `watch` followed by Enter.
+
+`$dj.load /absolute/path/to/Some Track.wav` loads a local audio file
+without starting playback. Successful loads alternate between decks 1
+and 2. If the next deck is playing, the command leaves it alone and
+keeps its turn. The same authenticated owner restriction applies.
+
+`$dj.play 1 0` starts or resumes deck 1 and pauses deck 2.
+Pass a third or fourth `1` or `0` to control those decks too;
+omitted decks are unchanged.
+
+`$dj.speed` reads each deck's tempo as a percentage and reports the
+track's original BPM when available. `100%` means original track speed.
+It reports the setting even when a deck is paused and does not change it.
+`$dj.speed 2 128.5` sets deck 2 to the target tempo and turns on key lock.
+With `--pitch=1`, Mixxx turns key lock off and pitch follows tempo.
+The setter does not change the stored track BPM or turn off Sync.
+
+`$dj.sync 2` or `$dj.sync 2 1` switches on Mixxx's native Sync button
+for deck 2; `$dj.sync 2 0` switches it off. Mixxx chooses the sync leader.
+If the engine has not yet confirmed a change, the response says requested
+and Mixxx reports confirmation as a `sync_changed` event.
+
+Schedule a paused deck to start against the playback position of deck 1:
+
+```text
+$dj.seek 2 1 00:34:23.222435 00:02:12.232232
+$dj.flt.bass 1 --deck=2 00:34:23.222435 20% +.433434 55% +..123 57%
+```
+
+In the first command, the reference time is on deck 1 and the destination is
+on deck 2. Load both tracks first. A manual jump over the trigger does not
+start the other deck. While waiting, Mixxx prefetches the target audio.
+`dj.seek` starts the target at an output-frame boundary inside the audio
+callback. Timing inside time-stretched material is based on the reference
+transport interval calculated for that callback.
+
+The second command schedules a bass curve on deck 2 using deck 1 as its
+clock. Omitting `--deck` controls the reference deck. The first point sets
+the initial level, and later points are joined by smooth S-curves. Add points
+as needed; plus-prefixed times are offsets from the preceding point. `..123`
+is 123 microseconds (`.000123` seconds); `+.433434` is 433,434 microseconds.
+`dj.flt.mid`, `dj.flt.treble` and `dj.volume` use the same format. Fader
+curves run at Mixxx's control rate, not at sample rate. Moving the affected
+knob takes over from an active curve.
+
+The reply gives the scheduled action ID. The private visual event stream
+reports starts, cancellations and curve completion using the same ID.
+
+### JC-303 text patterns (Linux)
+
+`.tb.pattern 1 A1 C#4000-0000-0000-0000` saves slot A1 for JC-303
+instance 1 and queues it for loading without starting or stopping playback.
+Example: `.tb.pattern 1 A1 XC#4~! C C D - 0 0 0 0 - 0 0 0 0 - 0 0 0 0`.
+The same pattern can be written as `XC#4~!CCD`. Spaces are optional,
+`0` is an explicit rest, and a hyphen pads an incomplete four-step group
+with rests. The pattern is padded to 16 steps.
+
+Notes use `A`–`G`, an optional `#`, and an optional octave digit. The
+octave stays in effect until changed and starts at 3 (C3 is MIDI 60, as
+on the JC-303 display). Prefix a note with `X` (saw) or `Y` (square) to
+set the waveform for that and following notes; before the first prefix,
+the pattern uses the panel setting. Append `~` for Drive or `!` for Accent;
+both apply to that note only and can be written in either order. If a
+pattern contains `~`, Drive is bypassed on its other notes. A pattern
+without `~` leaves Drive under the panel or timeline control.
+
+Instance numbers are 1–16. New patterns go in banks A–D, eight slots
+each (A1–D8). `.tb.pattern 1` shows all 32 slots, `.tb.pattern 1 A` shows
+the eight slots in bank A, and `.tb.pattern 1 A4` shows just A4.
+`.tb.pattern --load=1 1 A4` loads a saved slot without rewriting it or
+starting playback. Older slots outside A1–D8 can still be shown or
+loaded by exact name.
+
+`.tb.chain 1 ..0 A1 A2 A1 A3 A4 A4 A4 A4` schedules a looping chain
+of saved patterns. The second positional argument is the delay in Mixxx
+deck 1 track time (for example `..0` or `+.5`). Mixxx starts the chain
+at the next four-beat boundary at or after that position, counting from
+the first beat in the deck's grid. The track must have a beatgrid.
+A chain can include up to 16 slots and can repeat a slot. Empty slots are
+rejected before scheduling, and the slot contents are captured at scheduling
+time. JC-303 must be in Internal sync mode; it takes the deck BPM at launch,
+then advances locally by one 16-step bar per slot and loops back to the first.
+It does not continuously follow later changes to the deck BPM. The launch uses
+the local control path rather than cross-application sample-accurate sync.
+
+Set `JC303_PATTERN_DIR` to the same absolute, private directory (mode 0700)
+in the Dog and JC-303 Standalone environments for same-account control.
+For different accounts, use the shared group setup below.
+JC-303 listens as instance 1 unless launched with
+`JC303_INSTANCE` set to another number. The command is owner-only on TCP
+and Bash. It reports when the pattern is saved and queued, not when the
+synth has loaded it. The latest request for each instance is also loaded
+when that instance starts.
+
+On a running instance 1, use `.tb.play 1` to play, `.tb.play 0` to stop,
+and `.tb.vol 1.00` to set the synth's own volume (0.00 at −60 dB to 1.00
+at 0 dB). Play follows
+JC-303's clock settings, just like its Play button. Transport and volume
+requests are not replayed after restarting the synth.
+
+`.tb.distortion +..20 1.0 +..20 0.9 +..20 0.8` adds Drive keyframes at
+20, 40 and 60 microseconds after the current Mixxx deck 1 position. Use
+`+.5` for half a second and `+..0` for now (plain `0` also works).
+The plus sign is optional for JC-303 offsets. Use `--instance=2` to target a different JC-303
+instance (default: 1). Mixxx interpolates between the points in its
+15-ms control loop. Sub-tick points may be skipped; offsets are not a
+sample-accurate playback guarantee. The curve follows deck speed, pauses
+with the deck and is cancelled by a track change or a detected seek across it.
+JC-303 enables its overdrive when it receives a Drive value.
+
+`.tb.speed +..10 140 +..10 130` uses that same clock and offset syntax
+for JC-303's internal tempo, in whole BPM (20–300). It does not change
+Mixxx tempo or override JC-303's external clock mode.
+`.tb.cutoff ..30 0.0 ..50 1.0` sets the filter's normalized cutoff at
++30 and +80 microseconds. `.tb.resonance`, `.tb.env` (envelope modulation)
+and `.tb.decay` use the same 0.0–1.0 range and offset syntax as cutoff.
+Each control has its own curve, so they can run at the same time.
+
+For these curves, start the patched Mixxx with the same
+`JC303_PATTERN_DIR` as JC-303 and Dog. JC-303 listens through a private
+per-instance socket there. It removes its socket on normal exit; after a
+crash, remove the stale socket only after confirming the instance is no
+longer running.
+
+### Different Linux accounts
+
+Use a dedicated Unix group containing only the accounts allowed to control
+the DJ applications. Create an absolute control directory owned by that
+group, with setgid and mode `2770`, under a trusted, traversable parent
+directory. Do not grant additional access through ACLs. Start fresh sessions
+after adding users to the group so the processes receive their memberships.
+
+For example, after creating the group `dj-control`:
+
+```sh
+export DJ_CONTROL_GID="$(getent group dj-control | cut -d: -f3)"
+export JC303_PATTERN_DIR=/srv/dj-control
+export MIXXX_LOCAL_SOCKET=/srv/dj-control/mixxx.sock
+```
+
+Set these in the Mixxx and JC-303 launch environment. For Dog, use the
+same environment variables **or** set the Audio module options
+`audio_dj_control_gid`, `audio_jc303_pattern_dir` and `audio_mixxx_socket`
+to the corresponding group ID and paths. The first two environment
+variables override their Dog options if set; the existing Dog
+`audio_mixxx_socket` setting takes precedence over `MIXXX_LOCAL_SOCKET`.
+The socket and newly saved patterns use mode `0660`. Existing owner-only
+patterns are not moved or republished automatically.
+
+Without a configured group, the original same-user setup applies: a
+private directory with mode `0700` and owner-only sockets and patterns.

@@ -3,7 +3,7 @@ from pathlib import Path
 
 JINGLES = {
     'v8': Path(__file__).resolve().parent / 'jingles' / 'v8.mp3',
-    'duck': Path(__file__).resolve().parent / 'jingles' / 'duck.wav',
+    'hah': Path(__file__).resolve().parent.parent / 'video' / 'assets' / 'duck' / 'edna-hah.wav',
 }
 
 

@@ -10,6 +10,14 @@ from gdo.base.Application import Application
 from gdo.base.Render import Mode
 
 
+class JingleRegistryTest(unittest.TestCase):
+    def test_hah_reuses_video_clip_and_replaces_the_synth_key(self):
+        from gdo.audio.jingles import JINGLES
+
+        self.assertEqual('edna-hah.wav', JINGLES['hah'].name)
+        self.assertNotIn('duck', JINGLES)
+
+
 class JingleTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         Application.mode(Mode.render_cli)

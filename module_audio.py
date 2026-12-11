@@ -31,6 +31,8 @@ class module_audio(GDO_Module):
         return [
             GDT_String('audio_output_device').maxlen(255).tooltip('tt_audio_output_device'),
             GDT_String('audio_mixxx_socket').maxlen(255).tooltip('tt_audio_mixxx_socket'),
+            GDT_UInt('audio_dj_control_gid').max(4294967294).tooltip('tt_audio_dj_control_gid'),
+            GDT_String('audio_jc303_pattern_dir').maxlen(512).tooltip('tt_audio_jc303_pattern_dir'),
             GDT_String('audio_output_session_user').ascii().maxlen(32).tooltip('tt_audio_output_session_user'),
             GDT_Percent('audio_speech_volume').label('cfg_audio_speech_volume').min(0).max(100).not_null().initial('80').tooltip('tt_audio_speech_volume'),
             GDT_Bool('audio_announce_songs').not_null().initial('0').tooltip('tt_audio_announce_songs'),
