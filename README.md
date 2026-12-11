@@ -420,3 +420,13 @@ codes come from the installed Whisper version. The configured audio operator and
 microphone session still apply. Anyone near the selected microphone can be
 transcribed; a successful command requests a change but does not prove capture
 or recognition is working. The microphone level meter is a separate feature.
+
+## Local Mixxx status
+
+`$mixxx status` and `$mixxx ping` are read-only commands for authenticated
+owners on TCP and Bash. Start the compatible Mixxx build with
+`MIXXX_LOCAL_SOCKET="$XDG_RUNTIME_DIR/mixxx.sock"` under the same Unix user
+as Dog. Set `audio_mixxx_socket` if Dog should use a different absolute path.
+Existing TCP authentication applies; Mixxx itself listens only on a private
+Unix socket. For push events, connect directly to that socket and send
+`watch` followed by Enter.
