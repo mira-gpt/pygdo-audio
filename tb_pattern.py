@@ -1,5 +1,6 @@
 import os
 import re
+import socket
 import stat
 import tempfile
 import uuid
@@ -109,6 +110,91 @@ def read_patterns(instance: int, selection: str | None) -> list[tuple[str, str |
         slots = [selection]
     directory = _inbox()
     return [(slot, _read_slot(directory, stem, slot)) for slot in slots]
+
+
+def format_snapshot(packet: bytes) -> tuple[int, str]:
+    if len(packet) != 67 or packet[:2] != b'P1' or not 1 <= packet[2] <= 16:
+        raise ValueError('invalid JC-303 snapshot')
+    names = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B')
+    steps = []
+    for offset in range(3, 3 + 4 * packet[2], 4):
+        note, flags, waveform, drive = packet[offset:offset + 4]
+        if note > 127 or flags & 0x80 or waveform > 2 or drive > 2:
+            raise ValueError('invalid JC-303 step')
+        name = f'{names[note % 12]}{note // 12 - 2}'
+        if flags & 1:
+            step = '0'
+        else:
+            step = ('', 'X', 'Y')[waveform] + name
+        if flags & 2:
+            step += '!'
+        if drive == 2:
+            step += '~'
+        labels = [label for mask, label in ((4, 'slide'), (8, 'tie'), (16, 'mute'),
+                                          (32, 'hammer'), (64, 'reverse')) if flags & mask]
+        if drive == 1 and not flags & 1:
+            labels.append('drive-off')
+        steps.append(step + (f'({",".join(labels)})' if labels else ''))
+    return packet[2], ' - '.join(' '.join(steps[i:i + 4]) for i in range(0, len(steps), 4))
+
+
+def _read_socket(instance: int, request: bytes, limit: int) -> tuple[Path, bytes]:
+    directory = _inbox()
+    gid = control_gid()
+    target = directory / f'{_stem(instance)}.timeline.sock'
+    endpoint = target.lstat()
+    if not stat.S_ISSOCK(endpoint.st_mode) or not permitted_control_file(endpoint, gid):
+        raise PermissionError('untrusted JC-303 socket')
+    local = directory / f'.snapshot-{uuid.uuid4().hex[:12]}.sock'
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
+        client.settimeout(1)
+        client.bind(str(local))
+        try:
+            local.chmod(0o660 if gid is not None else 0o600)
+            client.connect(str(target))
+            client.sendall(request)
+            return target, client.recv(limit)
+        finally:
+            local.unlink(missing_ok=True)
+
+
+def read_current_pattern(instance: int) -> tuple[int, str]:
+    return format_snapshot(_read_socket(instance, b'p?', 68)[1])
+
+
+def decode_music_events(packet: bytes) -> tuple[str, int, list[tuple[str, str]]]:
+    header, separator, body = packet.partition(b'\n')
+    match = re.fullmatch(rb'E1 ([a-f0-9]{32}) ([0-9]{1,20}) ([0-9]{1,2})', header)
+    if not separator or match is None:
+        raise ValueError('invalid JC-303 event header')
+    session = match[1].decode('ascii')
+    revision, total = int(match[2]), int(match[3])
+    if total != min(revision, 16) or len(body) != total * 68:
+        raise ValueError('invalid JC-303 event count')
+    events = []
+    for offset in range(0, len(body), 68):
+        record = body[offset:offset + 68]
+        if record[:1] == b's':
+            events.append(('lifecycle', 'start'))
+        elif record[:1] == b'p':
+            events.append(('pattern', format_snapshot(record[1:])[1]))
+        elif record[:1] == b'd' and record[1] in (0, 1):
+            events.append(('distortion', 'on' if record[1] else 'off'))
+        elif record[:1] in (b'v', b'k'):
+            value = int.from_bytes(record[1:3], 'little')
+            name = b'drive' if record[:1] == b'v' else record[3:].rstrip(b'\x00')
+            if value > 1000 or not re.fullmatch(rb'[A-Za-z][A-Za-z0-9_-]{0,63}', name):
+                raise ValueError('invalid JC-303 knob event')
+            events.append((name.decode('ascii'), f'{value / 1000:g}'))
+        else:
+            raise ValueError('invalid JC-303 event')
+    return session, revision, events
+
+
+def read_music_events(instance: int) -> tuple[Path, str, int, list[tuple[str, str]]]:
+    path, packet = _read_socket(instance, b'e?', 1200)
+    session, revision, events = decode_music_events(packet)
+    return path, session, revision, events
 
 
 def load_pattern(instance: int, slot: str) -> bool:

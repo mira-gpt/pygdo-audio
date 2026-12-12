@@ -1,4 +1,6 @@
+import asyncio
 import os
+import socket
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,13 +10,70 @@ from gdo.audio.method.tb_chain import tb_chain
 from gdo.audio.method.tb_pattern import tb_pattern
 from gdo.audio.method.tb_play import tb_play
 from gdo.audio.method.tb_vol import tb_vol
-from gdo.audio.tb_pattern import queue_pattern, queue_play, queue_volume, read_patterns, valid_pattern
+from gdo.audio.tb_pattern import decode_music_events, format_snapshot, queue_pattern, queue_play, queue_volume, read_current_pattern, read_patterns, valid_pattern
 from gdo.base.Application import Application
 from gdo.base.Parser import Parser
 from gdo.base.Render import Mode
 
 
 class TbPatternTest(unittest.IsolatedAsyncioTestCase):
+    def test_decode_music_event_ring(self):
+        session = b'b' * 32
+        pattern = b'pP1\x01' + bytes([36, 0, 0, 0]) + bytes(60)
+        toggle = b'd\x01' + bytes(66)
+        drive = b'v' + (640).to_bytes(2, 'little') + bytes(65)
+        packet = b'E1 ' + session + b' 4 4\n' + b's' + bytes(67) + pattern + toggle + drive
+        self.assertEqual((session.decode(), 4, [('lifecycle', 'start'), ('pattern', 'C1'),
+                                               ('distortion', 'on'), ('drive', '0.64')]),
+                         decode_music_events(packet))
+        with self.assertRaises(ValueError):
+            decode_music_events(packet[:-1])
+
+    def test_decode_music_knob_event(self):
+        session = b'a' * 32
+        header = b'E1 ' + session + b' 2 2\n'
+        cutoff = b'k' + (100).to_bytes(2, 'little') + b'cutoff'.ljust(65, b'\x00')
+        mix = b'k' + (1000).to_bytes(2, 'little') + b'overdriveDryWet'.ljust(65, b'\x00')
+        self.assertEqual((session.decode(), 2, [('cutoff', '0.1'), ('overdriveDryWet', '1')]),
+                         decode_music_events(header + cutoff + mix))
+        with self.assertRaises(ValueError):
+            decode_music_events(header + cutoff.replace(b'cutoff', b'cut\nff') + mix)
+        with self.assertRaises(ValueError):
+            decode_music_events(header + cutoff + b'k' + (1001).to_bytes(2, 'little') + mix[3:])
+
+    async def test_current_pattern_queries_the_running_instance(self):
+        steps = bytes([36, 6, 1, 2, 36, 9, 0, 0]) + bytes(56)
+        packet = b'P1\x02' + steps
+        self.assertEqual((2, 'XC1!~(slide) 0(tie)'), format_snapshot(packet))
+        with self.assertRaises(ValueError):
+            format_snapshot(packet[:-1])
+        parser = Parser(Mode.render_txt, None, None, None, None)
+        with tempfile.TemporaryDirectory() as directory, socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as app:
+            path = Path(directory)
+            endpoint = path / 'instance-1.timeline.sock'
+            app.bind(str(endpoint))
+            endpoint.chmod(0o600)
+            app.settimeout(2)
+
+            def answer():
+                request, caller = app.recvfrom(8)
+                self.assertEqual(request, b'p?')
+                self.assertEqual(Path(caller).parent, path)
+                self.assertEqual(Path(caller).stat().st_mode & 0o777, 0o600)
+                app.sendto(packet, caller)
+
+            with (patch.dict(os.environ, {'JC303_PATTERN_DIR': directory, 'DJ_CONTROL_GID': ''}),
+                  patch.object(Application, 'get_mode', return_value=Mode.render_txt),
+                  patch.object(Parser, 'get_method', return_value=tb_pattern()),
+                  patch.object(tb_pattern, 'msg') as reply):
+                queue_pattern(1, 'A1', 'G3')
+                await asyncio.gather(asyncio.to_thread(answer), parser.parse_line('tb.pattern').gdo_execute())
+                reply.assert_called_once_with('msg_audio_tb_pattern_current', (1, 2, 'XC1!~(slide) 0(tie)'))
+                self.assertEqual(list(path.glob('.snapshot-*.sock')), [])
+                self.assertEqual(read_patterns(1, 'A1'), [('A1', 'G3')])
+                with self.assertRaises(FileNotFoundError):
+                    read_current_pattern(2)
+
     async def test_chain_preserves_order_and_repetitions(self):
         parser = Parser(Mode.render_txt, None, None, None, None)
         with tempfile.TemporaryDirectory() as directory:
@@ -114,6 +173,9 @@ class TbPatternTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(replies), 1)
                 self.assertEqual(len(replies[0].args[1][2].split(' | ')), 8)
                 replies, errors = await run('1')
+                self.assertFalse(replies)
+                self.assertEqual(errors[0].args, ('err_audio_tb_pattern_current', (1,)))
+                replies, errors = await run('--list=1 1')
                 self.assertFalse(errors)
                 self.assertEqual([reply.args[1][1] for reply in replies], ['A', 'B', 'C', 'D'])
                 self.assertEqual(sum(len(reply.args[1][2].split(' | ')) for reply in replies), 32)

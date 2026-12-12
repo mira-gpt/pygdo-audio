@@ -431,6 +431,15 @@ Existing TCP authentication applies; Mixxx itself listens only on a private
 Unix socket. For push events, connect directly to that socket and send
 `watch` followed by Enter.
 
+With `mira_music_events_enabled` set, Dog also listens on `watch_visuals`,
+independently of the video overlay. Codex receives buffered `$events`
+when idle: an app start when Dog connects, quit on EOF, and
+`$music --app=mixxx --event=play|change` with the deck, changed field,
+and data when applicable. Play reports both play and pause. Changes
+include loaded tracks, seeks, rate, sync, and deck layout; crossfader and
+channel-volume changes report after moving 10% of their full range.
+This stream does not distinguish panel edits from remote control.
+
 `$dj.load /absolute/path/to/Some Track.wav` loads a local audio file
 without starting playback. Successful loads alternate between decks 1
 and 2. If the next deck is playing, the command leaves it alone and
@@ -497,11 +506,34 @@ pattern contains `~`, Drive is bypassed on its other notes. A pattern
 without `~` leaves Drive under the panel or timeline control.
 
 Instance numbers are 1–16. New patterns go in banks A–D, eight slots
-each (A1–D8). `.tb.pattern 1` shows all 32 slots, `.tb.pattern 1 A` shows
-the eight slots in bank A, and `.tb.pattern 1 A4` shows just A4.
+each (A1–D8). `.tb.pattern` (or `.tb.pattern 1`) asks the running JC-303
+instance for its current pattern, including edits made in the UI. This
+requires snapshot support in the standalone build; the live display can
+show flags that the text input format doesn't accept. Use
+`.tb.pattern --list=1 1` for all 32 saved slots, `.tb.pattern 1 A` for
+bank A, and `.tb.pattern 1 A4` for just A4.
 `.tb.pattern --load=1 1 A4` loads a saved slot without rewriting it or
 starting playback. Older slots outside A1–D8 can still be shown or
 loaded by exact name.
+
+JC303 also keeps its latest 16 pattern, distortion switch, and knob changes in
+memory on the same local control socket. Knob values use the full range `0`–`1`
+and report only after moving at least 10 percentage points from the last
+reported value, the last remote setting, or the initial position on startup.
+Small adjustments add up; the distortion switch reports without this threshold.
+Values applied by Dog or Mixxx's control bridge (including switches flipped
+by automation) are not echoed back as knob events. With `mira_music_events_enabled`
+enabled in the Mira module, Dog polls instance 1 and delivers unread
+entries in a single `$events` block only when Codex is confirmed idle. Each
+entry is a `$music --event=303 --changed=… --value="…"` record. Dog advances
+its cursor after delivery and reports dropped entries if the buffer filled
+up. No chat input is needed. This requires the updated standalone JC303
+build, a configured control directory, and Mira's Codex activity monitor.
+Dog sends app lifecycle changes as both `$music --event=start|quit --app=tb303`
+and `$app --event=start|quit --app=tb303`, with the same sequence number
+in both lines. Start is recorded when the control socket is ready. Quit is
+inferred when the socket of a previously observed app disappears, not on
+timeouts. An app that starts and exits entirely between polls can be missed.
 
 `.tb.chain 1 ..0 A1 A2 A1 A3 A4 A4 A4 A4` schedules a looping chain
 of saved patterns. The second positional argument is the delay in Mixxx
