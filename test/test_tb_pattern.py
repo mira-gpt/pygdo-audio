@@ -68,7 +68,7 @@ class TbPatternTest(unittest.IsolatedAsyncioTestCase):
                   patch.object(tb_pattern, 'msg') as reply):
                 queue_pattern(1, 'A1', 'G3')
                 await asyncio.gather(asyncio.to_thread(answer), parser.parse_line('tb.pattern').gdo_execute())
-                reply.assert_called_once_with('msg_audio_tb_pattern_current', (1, 2, 'XC1!~(slide) 0(tie)'))
+                reply.assert_called_once_with('msg_audio_tb_pattern_row', (1, 1, 'XC1!~(slide) 0(tie)'))
                 self.assertEqual(list(path.glob('.snapshot-*.sock')), [])
                 self.assertEqual(read_patterns(1, 'A1'), [('A1', 'G3')])
                 with self.assertRaises(FileNotFoundError):
@@ -139,71 +139,46 @@ class TbPatternTest(unittest.IsolatedAsyncioTestCase):
                     patch.object(tb_pattern, 'msg') as reply, \
                     patch.dict(os.environ, {'JC303_PATTERN_DIR': directory}):
                 # The connector consumes its leading trigger before parsing.
-                method = parser.parse_line(f'tb.pattern 1 A1 {pattern}')
+                method = parser.parse_line(f'tb.pattern 3 {pattern}')
                 await method.gdo_execute()
             lookup.assert_called_once_with('tb.pattern')
             self.assertEqual(tb_pattern.gdo_trig(), 'tb.pattern')
-            reply.assert_called_once_with('msg_audio_tb_pattern_queued', ('A1', 1))
-            self.assertEqual((Path(directory) / 'instance-1-A1.pattern').read_text(), pattern + '\n')
+            reply.assert_called_once_with('msg_audio_tb_pattern_row_queued', (3, 1))
+            self.assertEqual((Path(directory) / 'instance-1.row-3').read_text().split(' ', 1)[1], pattern + '\n')
+            self.assertEqual(len(list(Path(directory).iterdir())), 1)
 
-    async def test_show_bank_and_load_are_separate(self):
+    async def test_read_all_or_one_row_does_not_write(self):
         parser = Parser(Mode.render_txt, None, None, None, None)
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory)
-            current = path / 'instance-1.current'
-            saved = path / 'instance-1-A4.pattern'
-            pattern = 'XC#4~! C D'
-            with patch.dict(os.environ, {'JC303_PATTERN_DIR': directory}):
-                queue_pattern(1, 'A4', pattern)
-                queue_pattern(1, 'D8', 'G3')
-                before = current.read_text()
+        for args, rows in (('', range(1, 9)), (' 8 --instance=2', [8])):
+            with patch.object(Application, 'get_mode', return_value=Mode.render_txt), \
+                    patch.object(Parser, 'get_method', return_value=tb_pattern()), \
+                    patch('gdo.audio.method.tb_pattern.read_current_pattern',
+                          return_value=(64, 'C1 | D1 | E1 | F1 | G1 | A1 | B1 | C2')) as read, \
+                    patch('gdo.audio.method.tb_pattern.queue_pattern_row') as write, \
+                    patch.object(tb_pattern, 'msg') as reply:
+                await parser.parse_line('tb.pattern' + args).gdo_execute()
+            self.assertEqual([c.args[1][1] for c in reply.call_args_list], list(rows))
+            read.assert_called_once_with(2 if args else 1)
+            write.assert_not_called()
 
-                async def run(command):
-                    with patch.object(Application, 'get_mode', return_value=Mode.render_txt), \
-                            patch.object(Parser, 'get_method', return_value=tb_pattern()), \
-                            patch.object(tb_pattern, 'msg') as reply, patch.object(tb_pattern, 'err') as error:
-                        await parser.parse_line('tb.pattern ' + command).gdo_execute()
-                        return reply.call_args_list, error.call_args_list
+    def test_decodes_all_four_rows_and_events(self):
+        body = b''.join(bytes([36 + row * 2, 0, 0, 0]) * 16 for row in range(4))
+        snapshot = b'P2\x40' + body
+        count, text = format_snapshot(snapshot)
+        self.assertEqual(count, 64)
+        self.assertEqual([row.split()[0] for row in text.split(' | ')], ['C1', 'D1', 'E1', 'F#1'])
+        event = b'E2 ' + b'a' * 32 + b' 1 1\np' + snapshot
+        self.assertEqual(decode_music_events(event)[2], [('pattern', text)])
 
-                replies, errors = await run('1 A4')
-                self.assertEqual(replies[0].args, ('msg_audio_tb_pattern_slot', (1, 'A4', pattern)))
-                self.assertFalse(errors)
-                replies, errors = await run('1 A')
-                self.assertFalse(errors)
-                self.assertEqual(len(replies), 1)
-                self.assertEqual(len(replies[0].args[1][2].split(' | ')), 8)
-                replies, errors = await run('1')
-                self.assertFalse(replies)
-                self.assertEqual(errors[0].args, ('err_audio_tb_pattern_current', (1,)))
-                replies, errors = await run('--list=1 1')
-                self.assertFalse(errors)
-                self.assertEqual([reply.args[1][1] for reply in replies], ['A', 'B', 'C', 'D'])
-                self.assertEqual(sum(len(reply.args[1][2].split(' | ')) for reply in replies), 32)
-                self.assertEqual(current.read_text(), before)
-
-                replies, errors = await run('--load=1 1 A4')
-                self.assertFalse(errors)
-                self.assertEqual(replies[0].args, ('msg_audio_tb_pattern_load', ('A4', 1)))
-                self.assertEqual(current.read_text().split(' ', 1)[1], pattern + '\n')
-                self.assertEqual(saved.read_text(), pattern + '\n')
-
-                before = current.read_text()
-                replies, errors = await run('--load=1 1 A5')
-                self.assertFalse(replies)
-                self.assertEqual(errors[0].args, ('err_audio_tb_pattern_empty', ('A5', 1)))
-                self.assertEqual(current.read_text(), before)
-
-                legacy = path / 'instance-1-E1.pattern'
-                legacy.write_text('D3\n')
-                legacy.chmod(0o600)
-                replies, errors = await run('--load=1 1 E1')
-                self.assertFalse(errors)
-                self.assertEqual(replies[0].args, ('msg_audio_tb_pattern_load', ('E1', 1)))
-                self.assertTrue(current.read_text().endswith(' D3\n'))
-                replies, errors = await run('1 E1 E3')
-                self.assertFalse(replies)
-                self.assertEqual(errors[0].args, ('err_audio_tb_pattern_usage',))
-                self.assertEqual(legacy.read_text(), 'D3\n')
+    def test_decodes_inactive_slots_outside_the_loop(self):
+        body = b''.join(bytes([36 + row, 0, 0, 0]) * 16 for row in range(8))
+        snapshot = b'P3\x40' + body
+        count, text = format_snapshot(snapshot)
+        self.assertEqual(count, 64)
+        self.assertEqual(len(text.split(' | ')), 8)
+        self.assertTrue(text.split(' | ')[-1].startswith('G1'))
+        self.assertEqual(decode_music_events(b'E3 ' + b'a' * 32 + b' 1 1\np' + snapshot)[2],
+                         [('pattern', text)])
 
     def test_examples(self):
         self.assertTrue(valid_pattern('C#4000-0000-0000-0000'))

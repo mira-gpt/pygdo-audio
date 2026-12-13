@@ -423,6 +423,8 @@ or recognition is working. The microphone level meter is a separate feature.
 
 ## Local Mixxx control
 
+For the live setup with Mixxx, JC-303 and Furnace, see the [DJ setup guide](DJSETUP.md).
+
 `$mixxx status` and `$mixxx ping` are read-only commands for authenticated
 owners on TCP and Bash. Start the compatible Mixxx build with
 `MIXXX_LOCAL_SOCKET="$XDG_RUNTIME_DIR/mixxx.sock"` under the same Unix user
@@ -489,9 +491,23 @@ reports starts, cancellations and curve completion using the same ID.
 
 ### JC-303 text patterns (Linux)
 
-`.tb.pattern 1 A1 C#4000-0000-0000-0000` saves slot A1 for JC-303
-instance 1 and queues it for loading without starting or stopping playback.
-Example: `.tb.pattern 1 A1 XC#4~! C C D - 0 0 0 0 - 0 0 0 0 - 0 0 0 0`.
+`.mixxx.melody` reads the last analyzed bar at the current Mixxx playhead
+as MIDI pitches and a 16-step JC-303 transcription. `.audio.mixxx303`
+loads that transcription in a bass register into one live JC-303 row
+(row 1 and instance 1 by default; change with `--row=3 --instance=2`).
+It does not write a saved slot
+or change playback or sync. With more than one candidate deck, use
+`--deck=1` through `--deck=4`.
+
+Both use the same local `track.ext.mixxx.json` sidecar as the visuals.
+Generate it in advance with the Mixxx checkout's
+`tools/melody_analysis.py --bars track.ext` and save its JSON output to
+that sidecar. A missing sidecar never replaces the live pattern. The
+sidecar's four-beat grid takes priority over an estimate from the original BPM.
+
+`.tb.pattern 2 XC#4~! C C D - 0 0 0 0 - 0 0 0 0 - 0 0 0 0` replaces
+slot 2 of the running JC-303's eight stored patterns. It leaves the other
+slots, loop length and transport untouched. Use `--instance=2` for another synth.
 The same pattern can be written as `XC#4~!CCD`. Spaces are optional,
 `0` is an explicit rest, and a hyphen pads an incomplete four-step group
 with rests. The pattern is padded to 16 steps.
@@ -505,16 +521,15 @@ both apply to that note only and can be written in either order. If a
 pattern contains `~`, Drive is bypassed on its other notes. A pattern
 without `~` leaves Drive under the panel or timeline control.
 
-Instance numbers are 1–16. New patterns go in banks A–D, eight slots
-each (A1–D8). `.tb.pattern` (or `.tb.pattern 1`) asks the running JC-303
-instance for its current pattern, including edits made in the UI. This
-requires snapshot support in the standalone build; the live display can
-show flags that the text input format doesn't accept. Use
-`.tb.pattern --list=1 1` for all 32 saved slots, `.tb.pattern 1 A` for
-bank A, and `.tb.pattern 1 A4` for just A4.
-`.tb.pattern --load=1 1 A4` loads a saved slot without rewriting it or
-starting playback. Older slots outside A1–D8 can still be shown or
-loaded by exact name.
+Instance numbers are 1–16. `.tb.pattern` reads all eight slots and
+`.tb.pattern 3` reads only slot 3, including edits made in the UI. The
+live display can show flags that the text input format doesn't accept.
+Updating a row does not start or stop playback.
+**LoopLen** controls how many 16-step slots play starting from slot 1.
+For example, 4 loops slots 1–4 (64 steps), without erasing slots 5–8.
+**Follow** displays each playing slot on the same row of step controls.
+In MIDI Clock mode, pressing Play rejoins the received MIDI transport
+at the next four-beat boundary without restarting Mixxx or Furnace.
 
 JC303 also keeps its latest 16 pattern, distortion switch, and knob changes in
 memory on the same local control socket. Knob values use the full range `0`–`1`
@@ -557,8 +572,9 @@ synth has loaded it. The latest request for each instance is also loaded
 when that instance starts.
 
 On a running instance 1, use `.tb.play 1` to play, `.tb.play 0` to stop,
-and `.tb.vol 1.00` to set the synth's own volume (0.00 at −60 dB to 1.00
-at 0 dB). Play follows
+and `.tb.vol 1.00` to set the synth's own volume. With the updated JC-303
+build, `.tb.vol 0` mutes after Drive; older builds attenuate to −60 dB
+before post-VCA Drive instead. Play follows
 JC-303's clock settings, just like its Play button. Transport and volume
 requests are not replayed after restarting the synth.
 

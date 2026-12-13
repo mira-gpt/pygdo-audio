@@ -12,6 +12,9 @@ _NOTE = re.compile(r'[XY]?([A-G])(#?)([0-9]?)([~!]{0,2})')
 _SLOT = re.compile(r'[A-Z](?:[1-9]|1[0-6])')
 _VOLUME = re.compile(r'(?:0(?:\.[0-9]{1,6})?|1(?:\.0{1,6})?)')
 MAX_PATTERN_TEXT = 256
+STEPS_PER_ROW = 16
+PATTERN_ROWS = 8
+SNAPSHOT_BYTES = 3 + 4 * STEPS_PER_ROW * PATTERN_ROWS
 PATTERN_BANKS = 'ABCD'
 PATTERN_BANK_SIZE = 8
 MAX_CHAIN_SLOTS = 16
@@ -30,7 +33,7 @@ def valid_pattern(pattern: str) -> bool:
             if symbol == '-':
                 steps = (steps + 3) // 4 * 4
             continue
-        if steps == 16:
+        if steps == STEPS_PER_ROW:
             return False
         steps += 1
         if symbol == '0':
@@ -113,11 +116,14 @@ def read_patterns(instance: int, selection: str | None) -> list[tuple[str, str |
 
 
 def format_snapshot(packet: bytes) -> tuple[int, str]:
-    if len(packet) != 67 or packet[:2] != b'P1' or not 1 <= packet[2] <= 16:
+    limit = {b'P1': STEPS_PER_ROW, b'P2': STEPS_PER_ROW * 4,
+             b'P3': STEPS_PER_ROW * PATTERN_ROWS}.get(packet[:2])
+    if limit is None or len(packet) != 3 + 4 * limit or not 1 <= packet[2] <= limit:
         raise ValueError('invalid JC-303 snapshot')
     names = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B')
     steps = []
-    for offset in range(3, 3 + 4 * packet[2], 4):
+    stored = limit if packet[:2] == b'P3' else packet[2]
+    for offset in range(3, 3 + 4 * stored, 4):
         note, flags, waveform, drive = packet[offset:offset + 4]
         if note > 127 or flags & 0x80 or waveform > 2 or drive > 2:
             raise ValueError('invalid JC-303 step')
@@ -135,7 +141,9 @@ def format_snapshot(packet: bytes) -> tuple[int, str]:
         if drive == 1 and not flags & 1:
             labels.append('drive-off')
         steps.append(step + (f'({",".join(labels)})' if labels else ''))
-    return packet[2], ' - '.join(' '.join(steps[i:i + 4]) for i in range(0, len(steps), 4))
+    rows = (steps[start:start + STEPS_PER_ROW] for start in range(0, len(steps), STEPS_PER_ROW))
+    return packet[2], ' | '.join(' - '.join(' '.join(row[i:i + 4])
+                                             for i in range(0, len(row), 4)) for row in rows)
 
 
 def _read_socket(instance: int, request: bytes, limit: int) -> tuple[Path, bytes]:
@@ -159,21 +167,22 @@ def _read_socket(instance: int, request: bytes, limit: int) -> tuple[Path, bytes
 
 
 def read_current_pattern(instance: int) -> tuple[int, str]:
-    return format_snapshot(_read_socket(instance, b'p?', 68)[1])
+    return format_snapshot(_read_socket(instance, b'p?', SNAPSHOT_BYTES + 1)[1])
 
 
 def decode_music_events(packet: bytes) -> tuple[str, int, list[tuple[str, str]]]:
     header, separator, body = packet.partition(b'\n')
-    match = re.fullmatch(rb'E1 ([a-f0-9]{32}) ([0-9]{1,20}) ([0-9]{1,2})', header)
+    match = re.fullmatch(rb'E([123]) ([a-f0-9]{32}) ([0-9]{1,20}) ([0-9]{1,2})', header)
     if not separator or match is None:
         raise ValueError('invalid JC-303 event header')
-    session = match[1].decode('ascii')
-    revision, total = int(match[2]), int(match[3])
-    if total != min(revision, 16) or len(body) != total * 68:
+    record_bytes = {b'1': 68, b'2': 260, b'3': SNAPSHOT_BYTES + 1}[match[1]]
+    session = match[2].decode('ascii')
+    revision, total = int(match[3]), int(match[4])
+    if total != min(revision, 16) or len(body) != total * record_bytes:
         raise ValueError('invalid JC-303 event count')
     events = []
-    for offset in range(0, len(body), 68):
-        record = body[offset:offset + 68]
+    for offset in range(0, len(body), record_bytes):
+        record = body[offset:offset + record_bytes]
         if record[:1] == b's':
             events.append(('lifecycle', 'start'))
         elif record[:1] == b'p':
@@ -192,7 +201,7 @@ def decode_music_events(packet: bytes) -> tuple[str, int, list[tuple[str, str]]]
 
 
 def read_music_events(instance: int) -> tuple[Path, str, int, list[tuple[str, str]]]:
-    path, packet = _read_socket(instance, b'e?', 1200)
+    path, packet = _read_socket(instance, b'e?', 80 + 16 * (SNAPSHOT_BYTES + 1))
     session, revision, events = decode_music_events(packet)
     return path, session, revision, events
 
@@ -227,6 +236,17 @@ def queue_pattern(instance: int, slot: str, pattern: str) -> None:
     directory = _inbox()
     _replace(directory / f'{stem}-{slot}.pattern', pattern + '\n')
     _request(directory / f'{stem}.current', pattern)
+
+
+def queue_current_pattern(instance: int, pattern: str) -> None:
+    queue_pattern_row(instance, 1, pattern)
+
+
+def queue_pattern_row(instance: int, row: int, pattern: str) -> None:
+    stem = _stem(instance)
+    if type(row) is not int or not 1 <= row <= PATTERN_ROWS or not valid_pattern(pattern):
+        raise ValueError('invalid JC303 row or pattern')
+    _request(_inbox() / f'{stem}.row-{row}', pattern)
 
 
 def queue_play(state: str) -> None:
