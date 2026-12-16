@@ -27,6 +27,10 @@ class MixxxSpeedError(ValueError):
     pass
 
 
+class MixxxRangeError(ValueError):
+    pass
+
+
 class MixxxSyncError(ValueError):
     pass
 
@@ -108,6 +112,25 @@ async def mixxx_timing(command, data, path):
     if response.get('ok') is not True or type(job) is not int or job <= 0:
         raise ValueError('invalid Mixxx timing response')
     return job
+
+
+async def mixxx_range(deck, percent, path):
+    if type(deck) is not int or not 1 <= deck <= 4:
+        raise ValueError('invalid deck')
+    data = {'deck': deck}
+    if percent is not None:
+        if type(percent) is not int or not 1 <= percent <= 100:
+            raise ValueError('invalid pitch range')
+        data['percent'] = percent
+    response = await _request(b'range ' + json.dumps(data).encode('ascii'), path, 2)
+    if response.get('ok') is False and isinstance(response.get('error'), str):
+        raise MixxxRangeError(response['error'])
+    actual = response.get('percent')
+    if (response.get('ok') is not True or type(response.get('deck')) is not int or
+            response['deck'] != deck or type(actual) not in (int, float) or not 0 < actual <= 400
+            or (percent is not None and abs(actual - percent) > 1e-6)):
+        raise ValueError('invalid Mixxx pitch range response')
+    return actual
 
 
 async def mixxx_set_speed(deck, bpm, pitch, path):

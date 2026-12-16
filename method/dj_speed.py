@@ -59,6 +59,7 @@ class dj_speed(Method):
                 'deck_not_ready': 'err_audio_dj_play_deck_not_ready',
                 'bpm_unknown': 'err_audio_dj_speed_bpm_unknown',
                 'speed_synced': 'err_audio_dj_speed_synced',
+                'speed_passthrough': 'err_audio_dj_range_passthrough',
                 'speed_out_of_range': 'err_audio_dj_speed_out_of_range',
             }.get(str(error), 'err_audio_dj_speed_usage')
             return self.err(key)

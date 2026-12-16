@@ -458,6 +458,16 @@ It reports the setting even when a deck is paused and does not change it.
 With `--pitch=1`, Mixxx turns key lock off and pitch follows tempo.
 The setter does not change the stored track BPM or turn off Sync.
 
+`$dj.bpm` shows current BPM for all loaded decks, with original BPM in
+parentheses. `$dj.bpm 2` reads just deck 2. `$dj.bpm 2 128.5` sets
+the playback tempo with key lock, using Mixxx's BPM scale, not a half-time
+interpretation. Live sources are read-only.
+
+`$dj.range 2` reads deck 2's pitch slider range. `$dj.range 2 50` sets
+it to ±50% for the running deck without changing playback speed. Use a
+whole number from 1 to 100. Live inputs and ranges too narrow for the
+current speed are rejected. This does not correct a double-time beatgrid.
+
 `$dj.sync 2` or `$dj.sync 2 1` switches on Mixxx's native Sync button
 for deck 2; `$dj.sync 2 0` switches it off. Mixxx chooses the sync leader.
 If the engine has not yet confirmed a change, the response says requested

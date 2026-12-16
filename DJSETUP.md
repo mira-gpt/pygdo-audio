@@ -123,3 +123,30 @@ Socket: Mixxx liefert Push über `watch`, die 303 hält einen kleinen
 abfragbaren Puffer. Automatisches Weiterleiten in die Arbeitssitzung muss
 dafür nicht eingeschaltet sein. Bedienbefehle und Zeitkurven stehen unter
 [Local Mixxx control](README.md#local-mixxx-control).
+
+## Furnace über Dog (Linux)
+
+Furnace mit `FURNACE_CONTROL_DIR` starten. Das absolute Verzeichnis muss
+dem Tracker-Benutzer gehören: privat mit 0700 oder für die gemeinsame
+DJ-Gruppe mit 2770 und gesetzter numerischer `DJ_CONTROL_GID`.
+Nur die erste Instanz im Verzeichnis bedient `furnace.sock`.
+Dog nutzt `FURNACE_CONTROL_DIR` bzw. `audio_furnace_control_dir`,
+sonst das JC-303-Verzeichnis. Zugriff nur als Owner über Bash oder TCP.
+
+- `.fur` zeigt Wiedergabe, Sync, MIDI-BPM, Masterlautstärke, Kanalzahl,
+  Abspielposition und die im Editor gewählte Order. Bei `busy` das Intro abwarten.
+- `.fur sync 1` folgt Mixxx (waiting → locked). `.fur sync 0` koppelt ab.
+  Ein Wechsel kann die Wiedergabe stoppen. `.fur play` und `.fur stop`
+  funktionieren nur mit interner Clock.
+- `.fur vol 80` setzt den Song-Master in Prozent (0–300, 100 = unverstärkt).
+- `.fur channel 2` zeigt Mute und Pattern von Kanal 2. `.fur mute 2 1`
+  schaltet ihn stumm, `.fur mute 2 0` wieder frei. Kanäle zählen ab 1.
+- `.fur pattern 2 0A` wählt einen vorhandenen Hex-Slot für Kanal 2
+  in der **Editor-Order**. Auch die folgenden Befehle beziehen sich auf diese Order:
+- `.fur.new 2` legt ein leeres Pattern an, `.fur.copy 2` kopiert das aktuelle
+  Pattern. Beide wechseln auf einen freien Slot in Kanal 2.
+- `.fur.prev 2` geht zum nächstkleineren belegten Slot wie `<`.
+- `.fur.clear 2` leert den aktuellen Slot ohne Nachfrage, auch für andere Orders,
+  die ihn verwenden. Rückgängig in Furnace. Die Slotnummer bleibt erhalten.
+  Die Kurzformen gehen auch mit Leerzeichen, z. B. `.fur copy 2`.
+  Master und Pattern-Auswahl ändern den Song im Speicher, ohne ihn zu speichern.

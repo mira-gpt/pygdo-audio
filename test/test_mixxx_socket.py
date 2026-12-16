@@ -7,6 +7,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from gdo.audio.method.dj_load import dj_load
+from gdo.audio.method.dj_bpm import dj_bpm
+from gdo.audio.method.dj_range import dj_range
 from gdo.audio.method.dj_play import dj_play
 from gdo.audio.method.dj_speed import dj_speed
 from gdo.audio.method.dj_sync import dj_sync
@@ -121,12 +123,48 @@ class MixxxSocketTest(unittest.IsolatedAsyncioTestCase):
 
     def test_dj_commands_require_authenticated_owner(self):
         for cls, trigger in ((dj_load, 'dj.load'), (dj_play, 'dj.play'),
+                             (dj_bpm, 'dj.bpm'), (dj_range, 'dj.range'),
                              (dj_speed, 'dj.speed'), (dj_sync, 'dj.sync')):
             method = cls.__new__(cls)
             self.assertEqual(cls.gdo_trig(), trigger)
             self.assertEqual(method.gdo_user_permission(), 'owner')
             self.assertTrue(method.gdo_needs_authentication())
             self.assertEqual(method.gdo_connectors().split(','), ['tcp', 'bash'])
+
+    async def run_dj(self, cls, args, response):
+        self.response = json.dumps({'v': 1, 'ok': True, **response}).encode() + b'\n'
+        with patch.object(Application, 'get_mode', return_value=Mode.render_txt):
+            method = cls()
+        method._raw_args.add_cli_line(args)
+        with patch('gdo.audio.module_audio.module_audio.instance') as module, \
+                patch.object(cls, 'msg') as reply, patch.object(cls, 'err') as error:
+            module.return_value.get_config_val.return_value = str(self.path)
+            await method.gdo_execute()
+        return reply, error
+
+    async def test_bpm_read_and_set(self):
+        status = {'decks': [{'deck': 1, 'live_source': True, 'bpm': 96},
+                            {'deck': 2, 'loaded': True, 'bpm': 128.375, 'track_bpm': 120}]}
+        reply, _ = await self.run_dj(dj_bpm, ['2'], status)
+        reply.assert_called_once_with('msg_audio_dj_speed', ('Deck 2: 128.38 BPM (120.00)',))
+        reply, _ = await self.run_dj(dj_bpm, [], status)
+        self.assertIn('96.00 BPM (live)', reply.call_args.args[1][0])
+        self.assertEqual(self.commands, [b'status\n'] * 2)
+        reply, _ = await self.run_dj(dj_bpm, ['2', '128.5'], {'deck': 2, 'bpm': 128.5, 'keylock': True})
+        reply.assert_called_once_with('msg_audio_dj_speed_locked', (2, '128.5'))
+        self.assertEqual(json.loads(self.commands[-1].split(b' ', 1)[1]),
+                         {'deck': 2, 'bpm': 128.5, 'pitch': False})
+
+    async def test_pitch_range(self):
+        for args, data in [(['2'], {'deck': 2}), (['2', '50'], {'deck': 2, 'percent': 50})]:
+            reply, _ = await self.run_dj(dj_range, args, {'deck': 2, 'percent': 50})
+            reply.assert_called_once_with('msg_audio_dj_range', (2, '50%'))
+            self.assertEqual(json.loads(self.commands[-1].split(b' ', 1)[1]), data)
+        _, error = await self.run_dj(dj_range, ['2', '101'], {})
+        error.assert_called_once_with('err_audio_dj_range_usage')
+        self.assertEqual(len(self.commands), 2)
+        _, error = await self.run_dj(dj_range, ['2', '8'], {'ok': False, 'error': 'range_too_small'})
+        error.assert_called_once_with('err_audio_dj_range_small')
 
     async def test_dj_speed_reads_every_deck_without_changing_controls(self):
         self.response = (b'{"v":1,"ok":true,"decks":'
