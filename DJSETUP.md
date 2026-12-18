@@ -136,11 +136,19 @@ sonst das JC-303-Verzeichnis. Zugriff nur als Owner über Bash oder TCP.
 - `.fur` zeigt Wiedergabe, Sync, MIDI-BPM, Masterlautstärke, Kanalzahl,
   Abspielposition und die im Editor gewählte Order. Bei `busy` das Intro abwarten.
 - `.fur sync 1` folgt Mixxx (waiting → locked). `.fur sync 0` koppelt ab.
+  `.fur sync 2` aktiviert Lead. MIDI-Ausgang wählen, andere Clock-Sender auf
+  dem Port ausschalten, dann `.fur play`: 24 Pulse pro Beat, 16 nummerierte Beats.
   Ein Wechsel kann die Wiedergabe stoppen. `.fur play` und `.fur stop`
   funktionieren nur mit interner Clock.
 - `.fur vol 80` setzt den Song-Master in Prozent (0–300, 100 = unverstärkt).
 - `.fur channel 2` zeigt Mute und Pattern von Kanal 2. `.fur mute 2 1`
   schaltet ihn stumm, `.fur mute 2 0` wieder frei. Kanäle zählen ab 1.
+- `.fur melody` liest den 16-Zeilen-Block am Cursor des aktuellen Kanals,
+  `.fur melody 2` denselben Block aus Kanal 2. Die Zahlen sind Furnace-Noten
+  (60 = C-0), `-` bedeutet kein neuer Ton. Das Pattern bleibt unverändert.
+- `.fur melody64 2` liest die Zeilen 0–63 von Kanal 2 in der Editor-Order.
+  Ohne Kanalnummer gilt der Cursor-Kanal. Die 303 übernimmt die vier Blöcke
+  mit einer gemeinsamen Oktavverschiebung.
 - `.fur pattern 2 0A` wählt einen vorhandenen Hex-Slot für Kanal 2
   in der **Editor-Order**. Auch die folgenden Befehle beziehen sich auf diese Order:
 - `.fur.new 2` legt ein leeres Pattern an, `.fur.copy 2` kopiert das aktuelle

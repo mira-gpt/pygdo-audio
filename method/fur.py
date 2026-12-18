@@ -15,8 +15,12 @@ def encode_request(text):
         return b'status' if args[0] == 'status' else b'play 0'
     if args == ['play']:
         return b'play 1'
-    if len(args) == 2 and args[0] in ('channel', 'new', 'copy', 'prev', 'clear') and re.fullmatch('[1-9][0-9]{0,2}', args[1]):
+    if args in (['melody'], ['melody64']):
+        return args[0].encode('ascii')
+    if len(args) == 2 and args[0] in ('channel', 'melody', 'melody64', 'new', 'copy', 'prev', 'clear') and re.fullmatch('[1-9][0-9]{0,2}', args[1]):
         return ' '.join(args).encode('ascii')
+    if args == ['sync', '2']:
+        return b'sync 2'
     if len(args) == 2 and args[0] in ('play', 'sync') and args[1] in ('0', '1'):
         return ' '.join(args).encode('ascii')
     if len(args) == 2 and args[0] == 'vol' and re.fullmatch('[0-9]{1,3}', args[1]) and int(args[1]) <= 300:
@@ -29,11 +33,11 @@ def encode_request(text):
     raise ValueError('invalid command')
 
 
-def request(payload, directory, gid):
+def request(payload, directory, gid, socket_name='furnace.sock'):
     if not directory.is_absolute():
         raise ValueError('absolute directory required')
     check_control_directory(directory, gid)
-    path = directory / 'furnace.sock'
+    path = directory / socket_name
     info = path.lstat()
     if not stat.S_ISSOCK(info.st_mode) or not permitted_control_file(info, gid):
         raise PermissionError('invalid socket')

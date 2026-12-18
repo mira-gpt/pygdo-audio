@@ -32,6 +32,10 @@ class MelodyPhrase:
         return _groups('-' if note is None else str(note) for note in self.steps)
 
     def acid_pattern(self):
+        return self.acid_rows()[0]
+
+    def acid_rows(self):
+        # Transpose once for the whole phrase, not independently per bar.
         center = median_low(note for note in self.steps if note is not None)
         transpose = 12 * (3 - center // 12)  # put the median in MIDI 36–47
         steps = []
@@ -45,7 +49,7 @@ class MelodyPhrase:
             while pitch > 71:
                 pitch -= 12
             steps.append(f'{NAMES[pitch % 12]}{pitch // 12 - 2}')
-        return _groups(steps, ' - ')
+        return [_groups(steps[i:i + 16], ' - ') for i in range(0, len(steps), 16)]
 
 
 def _groups(steps, delimiter=' | '):
@@ -96,7 +100,9 @@ def _time_us(value):
     return round(value * 1_000_000)
 
 
-def phrase_at_playhead(deck, data):
+def phrase_at_playhead(deck, data, *, completed_bar=False, bar_count=1):
+    if not 1 <= bar_count <= 8 or (not completed_bar and bar_count != 1):
+        raise ValueError('Invalid phrase length')
     position = deck.get('position_us')
     if type(position) is not int or not 0 <= position <= MAX_TIME_US:
         raise MelodyError('err_audio_mixxx_melody_deck')
@@ -113,10 +119,10 @@ def phrase_at_playhead(deck, data):
             raise MelodyError('err_audio_mixxx_melody_invalid')
         if start <= position:
             notes.append((start, end, pitch))
-    if not notes:
+    if not notes and not completed_bar:
         raise MelodyError('err_audio_mixxx_melody_no_notes')
-    # Use the bar containing the last observed onset, even during a breakdown.
-    anchor = max(notes)[0]
+    # Editor copies are anchored to downbeats, even during a breakdown.
+    anchor = position if completed_bar else max(notes)[0]
     grid = data.get('bar_grid', {})
     if not isinstance(grid, dict):
         raise MelodyError('err_audio_mixxx_melody_invalid')
@@ -127,19 +133,33 @@ def phrase_at_playhead(deck, data):
         raise MelodyError('err_audio_mixxx_melody_invalid')
     index = bisect_right(beats, anchor) - 1
     bar = index - index % 4
-    if grid.get('beats_per_bar', 4) == 4 and 0 <= bar and bar + 4 < len(beats):
+    if completed_bar:
+        bar -= 4 * bar_count
+        if grid.get('beats_per_bar', 4) == 4 and len(beats) >= 5 and bar < 0:
+            raise MelodyError('err_audio_mixxx_melody_wait_bar')
+    end_beat = bar + 4 * bar_count
+    if grid.get('beats_per_bar', 4) == 4 and 0 <= bar and end_beat < len(beats):
         edges = [a + (b - a) * step / 4
-                 for a, b in zip(beats[bar:bar + 4], beats[bar + 1:bar + 5])
-                 for step in range(4)] + [beats[bar + 4]]
+                 for a, b in zip(beats[bar:end_beat], beats[bar + 1:end_beat + 1])
+                 for step in range(4)] + [beats[end_beat]]
         estimated = str(grid.get('source', '')).startswith('estimated')
     else:
         bpm = deck.get('track_bpm')
         if type(bpm) not in (int, float) or not 1 <= bpm <= 1_000:
             raise MelodyError('err_audio_mixxx_melody_grid')
         duration = 240_000_000 / bpm
-        origin = beats[0] if beats and anchor >= beats[0] else 0
-        start = origin + ((anchor - origin) // duration) * duration
-        edges = [start + duration * step / 16 for step in range(17)]
+        origin = beats[0] if beats and (completed_bar or anchor >= beats[0]) else 0
+        if completed_bar:
+            bars = int((position - origin) / duration)
+            # Compare rounded timestamps in the same microseconds as the playhead.
+            if round(origin + (bars + 1) * duration) <= position:
+                bars += 1
+            if bars < bar_count:
+                raise MelodyError('err_audio_mixxx_melody_wait_bar')
+            start = origin + (bars - bar_count) * duration
+        else:
+            start = origin + ((anchor - origin) // duration) * duration
+        edges = [start + duration * step / 16 for step in range(16 * bar_count + 1)]
         estimated = True
     notes = [(a, b, p) for a, b, p in notes if b > edges[0] and a < edges[-1]]
     steps = []
@@ -152,11 +172,12 @@ def phrase_at_playhead(deck, data):
                         tuple(steps), estimated)
 
 
-async def current_melody(path, requested=None):
+async def current_melody(path, requested=None, *, completed_bar=False, bar_count=1):
     try:
         async with aclosing(mixxx_visual_events(path)) as updates:
             state = await anext(updates)
     except (StopAsyncIteration, ValueError, OSError) as ex:
         raise MelodyError('err_audio_mixxx_unavailable') from ex
     deck = select_deck(state, requested)
-    return await asyncio.to_thread(lambda: phrase_at_playhead(deck, _load_analysis(deck.get('path'))))
+    return await asyncio.to_thread(lambda: phrase_at_playhead(
+        deck, _load_analysis(deck.get('path')), completed_bar=completed_bar, bar_count=bar_count))

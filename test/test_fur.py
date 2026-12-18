@@ -25,6 +25,16 @@ class FurnaceTest(unittest.TestCase):
         self.assertEqual('owner', method.gdo_user_permission())
 
     def test_commands(self):
+        self.assertEqual(b'sync 2', encode_request('sync 2'))
+        for invalid in ('sync 3', 'play 2'):
+            with self.assertRaises(ValueError):
+                encode_request(invalid)
+        self.assertEqual(b'melody', encode_request('melody'))
+        self.assertEqual(b'melody 2', encode_request('melody 2'))
+        self.assertEqual(b'melody64 2', encode_request('melody64 2'))
+        for invalid in ('melody 0', 'melody 1 play', 'melody -1'):
+            with self.assertRaises(ValueError):
+                encode_request(invalid)
         for text, payload in [(None, b'status'), ('play', b'play 1'), ('stop', b'play 0'),
                               ('sync 0', b'sync 0'), ('vol 300', b'vol 300'), ('channel 1', b'channel 1'),
                               ('mute 2 0', b'mute 2 0'), ('pattern 3 10', b'pattern 3 16'),

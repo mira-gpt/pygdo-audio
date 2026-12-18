@@ -29,6 +29,23 @@ DECK = {'deck': 2, 'loaded': True, 'playing': True, 'position_us': 2_250_000,
 
 
 class MelodyTest(unittest.TestCase):
+    def test_editor_holds_previous_bar_until_next_downbeat(self):
+        def copy(position):
+            return phrase_at_playhead(dict(DECK, position_us=position), ANALYSIS, completed_bar=True)
+        with self.assertRaisesRegex(MelodyError, 'wait_bar'):
+            copy(1_999_999)
+        for position in (2_000_000, 2_250_000, 3_999_999):
+            self.assertEqual(copy(position).steps, (60, 60, None, None, 64) + (None,) * 11)
+        self.assertEqual(copy(4_000_000).steps, (67, None, None, None, 72, 72) + (None,) * 10)
+
+    def test_completed_bar_uses_first_beat_and_variable_grid(self):
+        grid = {'beat_timestamps_us': [250_000, 800_000, 1_300_000, 1_800_000, 2_350_000]}
+        data = dict(ANALYSIS, bar_grid=grid)
+        with self.assertRaisesRegex(MelodyError, 'wait_bar'):
+            phrase_at_playhead(DECK, data, completed_bar=True)
+        phrase = phrase_at_playhead(dict(DECK, position_us=2_350_000), data, completed_bar=True)
+        self.assertEqual(phrase.start_us, 250_000)
+
     def test_selects_current_bar_and_ignores_future_onsets(self):
         phrase = phrase_at_playhead(DECK, ANALYSIS)
         self.assertEqual(phrase.start_us, 2_000_000)
