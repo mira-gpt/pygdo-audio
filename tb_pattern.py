@@ -166,6 +166,13 @@ def _read_socket(instance: int, request: bytes, limit: int) -> tuple[Path, bytes
             local.unlink(missing_ok=True)
 
 
+def read_playing(instance: int) -> bool:
+    state = _read_socket(instance, b's?', 2)[1]
+    if state not in (b'0', b'1'):
+        raise ValueError('invalid JC303 playback state')
+    return state == b'1'
+
+
 def read_current_pattern(instance: int) -> tuple[int, str]:
     return format_snapshot(_read_socket(instance, b'p?', SNAPSHOT_BYTES + 1)[1])
 

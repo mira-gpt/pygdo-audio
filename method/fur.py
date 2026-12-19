@@ -33,7 +33,7 @@ def encode_request(text):
     raise ValueError('invalid command')
 
 
-def request(payload, directory, gid, socket_name='furnace.sock'):
+def _exchange(payload, directory, gid, socket_name, limit):
     if not directory.is_absolute():
         raise ValueError('absolute directory required')
     check_control_directory(directory, gid)
@@ -45,7 +45,21 @@ def request(payload, directory, gid, socket_name='furnace.sock'):
         client.settimeout(2)
         client.connect(str(path))
         client.sendall(payload)
-        reply = client.recv(513).decode('ascii')
+        return client.recv(limit)
+
+
+def playing_song(directory, gid):
+    reply = _exchange(b'nowplaying', directory, gid, 'furnace.sock', 1600)
+    if reply == b'stopped':
+        return {}
+    if not reply.startswith(b'playing ') or reply.count(b'\0') != 1 or len(reply) >= 1600:
+        raise ValueError('invalid Furnace metadata')
+    artist, title = reply[8:].decode('utf-8', 'replace').split('\0')
+    return {'Furnace': (artist, title or 'Furnace')}
+
+
+def request(payload, directory, gid, socket_name='furnace.sock'):
+    reply = _exchange(payload, directory, gid, socket_name, 513).decode('ascii')
     if len(reply) > 512 or not re.fullmatch(r'(ok|error) [a-z0-9A-Z_= .-]+', reply):
         raise ValueError('invalid reply')
     return reply
